@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SUPERADOBE STUDIO — 极简土袋穹顶参数化生成器</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 26 C6 13 11 6 16 4 C21 6 26 13 26 26 Z' fill='none' stroke='%23A85A3A' stroke-width='2.5'/%3E%3Cline x1='4' y1='26' x2='28' y2='26' stroke='%231F1D1A' stroke-width='2'/%3E%3C/svg%3E" />
+  <meta name="description" content="极简建筑风 SuperAdobe 土袋穹顶与多穹顶组合 3D 参数化设计工具，支持实时结构验算与建筑剖面图纸导出。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app" class="studio-shell">
+    <!-- Minimalist Architectural Top Bar -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <h1>SUPERADOBE <span class="brand-sub">STUDIO</span></h1>
+      </div>
+
+      <nav class="topbar-center" aria-label="设计模式">
+        <div class="segmented" id="mode-switch">
+          <button type="button" class="seg-btn active" data-mode="single">单穹顶</button>
+          <button type="button" class="seg-btn" data-mode="cluster">多穹顶组合</button>
+        </div>
+
+        <div class="preset-bar hidden" id="cluster-presets">
+          <button type="button" class="preset-pill active" data-preset="ecodome">Eco-Dome</button>
+          <button type="button" class="preset-pill" data-preset="twin">双穹顶</button>
+          <button type="button" class="preset-pill" data-preset="tricluster">三叶聚落</button>
+        </div>
+      </nav>
+
+      <div class="topbar-actions">
+        <div class="segmented segmented-sm" id="camera-presets">
+          <button type="button" class="seg-btn active" data-view="3d">3D</button>
+          <button type="button" class="seg-btn" data-view="plan">平面</button>
+          <button type="button" class="seg-btn" data-view="elev">立面</button>
+          <button type="button" class="seg-btn" data-view="section">剖面</button>
+        </div>
+        <button type="button" class="btn-primary" id="btn-export-top">导出剖面图</button>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Studio Workspace -->
+    <main class="workspace">
+      <!-- Left Parameter Sidebar -->
+      <aside class="panel panel-left" aria-label="设计参数">
+        <!-- Cluster Structure List (visible in Cluster mode) -->
+        <section class="control-section hidden" id="cluster-section">
+          <div class="section-head">
+            <h2>穹顶组合</h2>
+            <div class="inline-actions">
+              <button type="button" class="btn-ghost" id="btn-add-dome">+ 穹顶</button>
+              <button type="button" class="btn-ghost" id="btn-add-apse">+ 壁龛</button>
+            </div>
+          </div>
+          <div class="dome-list" id="dome-list"></div>
+
+          <div class="pos-grid" id="pos-controls">
+            <div class="field-row">
+              <div class="field-label">
+                <span>位置 X</span>
+                <output id="val-pos-x">0.00 m</output>
+              </div>
+              <input type="range" id="ctrl-pos-x" min="-6" max="6" step="0.05" value="0" />
+            </div>
+            <div class="field-row">
+              <div class="field-label">
+                <span>位置 Z</span>
+                <output id="val-pos-z">0.00 m</output>
+              </div>
+              <input type="range" id="ctrl-pos-z" min="-6" max="6" step="0.05" value="0" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Form & Geometry -->
+        <section class="control-section">
+          <div class="section-head">
+            <h2>形态与几何</h2>
+            <span class="active-dome-tag" id="active-dome-tag">主穹顶</span>
+          </div>
+
+          <div class="field-row">
+            <div class="field-label"><span>拱形曲线</span></div>
+            <div class="arch-grid" id="arch-type-group">
+              <button type="button" class="chip active" data-arch="pointed">尖拱</button>
+              <button type="button" class="chip" data-arch="equilateral">等边尖拱</button>
+              <button type="button" class="chip" data-arch="parabolic">抛物线</button>
+              <button type="button" class="chip" data-arch="elliptic">椭圆拱</button>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field-label">
+              <span>室内直径 Ø</span>
+              <output id="val-diameter">4.40 m</output>
+            </div>
+            <input type="range" id="ctrl-diameter" min="1.8" max="7.5" step="0.1" value="4.4" />
+          </div>
+
+          <div class="field-row" id="row-curvature">
+            <div class="field-label">
+              <span>尖拱曲率偏移 d′</span>
+              <output id="val-curvature">0.45 m</output>
+            </div>
+            <input type="range" id="ctrl-curvature" min="0" max="1.6" step="0.05" value="0.45" />
+          </div>
+
+          <div class="field-row hidden" id="row-height-ratio">
+            <div class="field-label">
+              <span>穹顶高跨比 H/Ø</span>
+              <output id="val-height-ratio">0.95</output>
+            </div>
+            <input type="range" id="ctrl-height-ratio" min="0.6" max="1.35" step="0.05" value="0.95" />
+          </div>
+
+          <div class="field-row">
+            <div class="field-label">
+              <span>底层直墙高度</span>
+              <output id="val-wall-height">0.00 m</output>
+            </div>
+            <input type="range" id="ctrl-wall-height" min="0" max="2.4" step="0.1" value="0" />
+          </div>
+
+          <div class="toggle-row">
+            <label class="switch-label" for="ctrl-closed-top">
+              <span>顶部封闭（螺旋封顶）</span>
+              <input type="checkbox" id="ctrl-closed-top" />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="field-row" id="row-oculus">
+            <div class="field-label">
+              <span>天窗半径</span>
+              <output id="val-oculus">0.35 m</output>
+            </div>
+            <input type="range" id="ctrl-oculus" min="0.15" max="0.95" step="0.05" value="0.35" />
+          </div>
+        </section>
+
+        <!-- Earthbag & Openings -->
+        <section class="control-section">
+          <div class="section-head">
+            <h2>土袋与开口</h2>
+            <span class="mono-hint" id="bag-compacted-hint">35.5 × 14.5 cm</span>
+          </div>
+
+          <div class="field-row">
+            <div class="field-label">
+              <span>土袋平铺宽 B</span>
+              <output id="val-bag-width">50 cm</output>
+            </div>
+            <input type="range" id="ctrl-bag-width" min="35" max="65" step="5" value="50" />
+          </div>
+
+          <div class="field-row">
+            <div class="field-label">
+              <span>基础埋深层数</span>
+              <output id="val-foundation">3 层</output>
+            </div>
+            <input type="range" id="ctrl-foundation" min="3" max="6" step="1" value="3" />
+          </div>
+
+          <div class="toggle-row">
+            <label class="switch-label" for="ctrl-has-door">
+              <span>开启门洞</span>
+              <input type="checkbox" id="ctrl-has-door" checked />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div id="door-subcontrols">
+            <div class="field-row">
+              <div class="field-label">
+                <span>门洞宽 / 朝向</span>
+                <output id="val-door-meta">0.95 m · 90°</output>
+              </div>
+              <div class="dual-sliders">
+                <input type="range" id="ctrl-door-width" min="0.7" max="1.4" step="0.05" value="0.95" title="门洞宽度" />
+                <input type="range" id="ctrl-door-angle" min="0" max="355" step="5" value="90" title="门洞朝向" />
+              </div>
+            </div>
+            <div class="toggle-row">
+              <label class="switch-label" for="ctrl-has-porch">
+                <span>拱形入口门廊</span>
+                <input type="checkbox" id="ctrl-has-porch" checked />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field-label">
+              <span>拱形窗洞数量</span>
+              <output id="val-windows">2 个</output>
+            </div>
+            <input type="range" id="ctrl-windows" min="0" max="4" step="1" value="2" />
+          </div>
+        </section>
+
+        <!-- Display & Course Stepper -->
+        <section class="control-section">
+          <div class="section-head">
+            <h2>视图显示</h2>
+          </div>
+
+          <div class="layer-pills">
+            <button type="button" class="pill active" id="toggle-courses">土袋层</button>
+            <button type="button" class="pill" id="toggle-wire">铁丝网</button>
+            <button type="button" class="pill" id="toggle-plaster">抹灰壳</button>
+            <button type="button" class="pill" id="toggle-compass">双圆规</button>
+            <button type="button" class="pill" id="toggle-section">3D剖切</button>
+          </div>
+
+          <div class="field-row" style="margin-top: 12px;">
+            <div class="field-label">
+              <span>逐层建造预览</span>
+              <div class="stepper-meta">
+                <output id="val-course-limit">全部</output>
+                <button type="button" class="btn-icon" id="btn-play-build" title="播放逐层建造动画">▶</button>
+              </div>
+            </div>
+            <input type="range" id="ctrl-course-limit" min="1" max="30" step="1" value="30" />
+          </div>
+        </section>
+      </aside>
+
+      <!-- Center 3D Architectural Viewport -->
+      <section class="viewport-wrap" aria-label="3D 模型视图">
+        <div id="canvas-3d" class="canvas-3d"></div>
+        <div class="viewport-caption">
+          <span>拖拽旋转 · 滚轮缩放 · 点击穹顶选中</span>
+        </div>
+      </section>
+
+      <!-- Right Minimal Core Metrics & Section Drawing Panel -->
+      <aside class="panel panel-right" aria-label="核心参数与剖面图">
+        <section class="metrics-section">
+          <div class="section-head">
+            <h2>核心参数</h2>
+            <span class="sf-badge stable" id="sf-badge">SF 1.65</span>
+          </div>
+
+          <dl class="metrics-grid">
+            <div class="metric-item">
+              <dt>总高度</dt>
+              <dd id="m-height">3.85 <span>m</span></dd>
+            </div>
+            <div class="metric-item">
+              <dt>室内面积</dt>
+              <dd id="m-area">15.2 <span>m²</span></dd>
+            </div>
+            <div class="metric-item">
+              <dt>土袋层数</dt>
+              <dd id="m-courses">27 <span>层</span></dd>
+              <small id="m-courses-sub">含基础 +3 层</small>
+            </div>
+            <div class="metric-item">
+              <dt>土袋总长</dt>
+              <dd id="m-sack">342 <span>m</span></dd>
+            </div>
+            <div class="metric-item">
+              <dt>土方估算</dt>
+              <dd id="m-fill">16.1 <span>m³</span></dd>
+              <small id="m-fill-sub">松散约 20.9 m³</small>
+            </div>
+            <div class="metric-item">
+              <dt>铁丝估算</dt>
+              <dd id="m-wire">612 <span>m</span></dd>
+              <small>层间双道</small>
+            </div>
+          </dl>
+
+          <p class="structural-note" id="sf-note">结构稳定 · 满足叠合与抗滑验算</p>
+        </section>
+
+        <section class="section-preview-wrap">
+          <div class="section-head">
+            <h2>剖面图纸 A–A</h2>
+            <span class="mono-hint">实时剖切</span>
+          </div>
+          <div class="section-svg-box" id="section-preview"></div>
+          <div class="export-actions">
+            <button type="button" class="btn-outline" id="btn-export-svg">导出 SVG</button>
+            <button type="button" class="btn-primary" id="btn-export-png">导出 PNG</button>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
