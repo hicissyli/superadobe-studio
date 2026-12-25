@@ -1,23 +1,104 @@
 /**
  * SuperAdobe & Earthbag Geometry, Multi-Dome Cluster Intersection,
- * and Structural Verification Engine.
+ * Khalili Two-Chain Compass, Material Mix Ratios, and Structural Verification Engine.
  *
- * Mathematical basis:
- * - Canadell, Blanco & Cavalaro (2016), "Comprehensive design method for
- *   earthbag and superadobe structures", Materials and Design 96, 270-282.
- * - Nader Khalili / CalEarth double-compass pointed arch & sewn Eco-Dome rules.
+ * References:
+ * - Nader Khalili (2008), "Emergency Sandbag Shelter and Eco-Village Manual" (Cal-Earth Press)
+ * - Canadell, Blanco & Cavalaro (2016), "Comprehensive design method for earthbag
+ *   and superadobe structures", Materials and Design 96, 270–282.
  */
 
 export const MATERIAL_DEFAULTS = {
-  density: 19.0, // kN/m³ (Table 7: D = 19 kN/m³)
-  kp: 2.4, // Lateral earth pressure coefficient (Table 7)
+  density: 19.0, // kN/m³ (Canadell Table 7)
+  kp: 2.4,
   eAdobe: 10000, // kN/m²
-  fAdobe: 2000, // kN/m² (Table 1)
-  fGround: 200, // kN/m² (Table 3)
-  cBw: 5.5, // kN/m² barbed wire cohesion (Table 1)
-  muBags: 0.67, // Static friction coefficient with barbed wire (Table 1)
-  tBag: 10.0, // kN/m tensile strength of bag (Table 1)
-  tTear: 0.14, // kN tear strength (Table 1)
+  fAdobe: 2000, // kN/m²
+  fGround: 200, // kN/m²
+  cBw: 5.5, // kN/m² barbed wire cohesion
+  muBags: 0.67, // Static friction coefficient with barbed wire
+  tBag: 10.0, // kN/m
+  tTear: 0.14, // kN
+};
+
+export const MIX_PRESETS = {
+  cement_sandy: {
+    id: 'cement_sandy',
+    label: '水泥稳定沙壤土',
+    shortLabel: '沙壤土 + 水泥',
+    stabilizerType: 'cement',
+    stabilizerName: '硅酸盐水泥 (Portland)',
+    defaultPct: 10, // Khalili p. 29: 10 parts earth : 1 part cement (~9–10%)
+    sandShare: 0.72,
+    claySiltShare: 0.28,
+    waterRatio: 0.11, // ~11% moisture by loose volume (squeeze-ball test)
+    stabilizerDensityKgM3: 1440,
+    bagUnitKg: 50,
+    note: 'Khalili 推荐永久建筑配比（约 70% 砂砾 + 30% 黏粉土，加水泥干拌后加水湿润成团不滴水）。',
+  },
+  lime_clay: {
+    id: 'lime_clay',
+    label: '石灰稳定黏土',
+    shortLabel: '黏土 + 熟石灰',
+    stabilizerType: 'lime',
+    stabilizerName: '熟石灰粉 (Hydrated Lime)',
+    defaultPct: 10,
+    sandShare: 0.52,
+    claySiltShare: 0.48,
+    waterRatio: 0.13,
+    stabilizerDensityKgM3: 650,
+    bagUnitKg: 25,
+    note: '适用于高黏土地区（Khalili p. 29–30：熟石灰需先兑水成浆再与土体拌合）。',
+  },
+  raw_earth: {
+    id: 'raw_earth',
+    label: '原土无添加（临时/干燥区）',
+    shortLabel: '黏沙原土',
+    stabilizerType: 'none',
+    stabilizerName: '无稳定剂',
+    defaultPct: 0,
+    sandShare: 0.68,
+    claySiltShare: 0.32,
+    waterRatio: 0.10,
+    stabilizerDensityKgM3: 0,
+    bagUnitKg: 50,
+    note: '适用于干旱区或应急庇护所（需保证原土含足量黏土，握紧可成团不散）。',
+  },
+};
+
+export const PLASTER_PRESETS = {
+  lime: {
+    id: 'lime',
+    label: '三层石灰抹灰 (1:3)',
+    thicknessM: 0.028, // ~2.8 cm total (scratch + brown + finish)
+    binderName: '熟石灰 (Lime)',
+    binderVolumeRatio: 0.25, // 1 part lime : 3 parts sand
+    binderDensityKgM3: 650,
+    bagUnitKg: 25,
+    sandVolumeRatio: 0.75,
+    note: '透气防水、与生土墙体变形协调，适合长期建筑内外墙饰面。',
+  },
+  stabilized_earth: {
+    id: 'stabilized_earth',
+    label: '稳定土抹灰 (1:10)',
+    thicknessM: 0.032,
+    binderName: '硅酸盐水泥 (Cement)',
+    binderVolumeRatio: 0.10,
+    binderDensityKgM3: 1440,
+    bagUnitKg: 50,
+    sandVolumeRatio: 0.90, // sieved earth/sand
+    note: 'Khalili 书中使用本地过筛土加约 10% 水泥的分层打底与面层抹灰。',
+  },
+  none: {
+    id: 'none',
+    label: '暂不抹灰（仅土袋）',
+    thicknessM: 0,
+    binderName: '无',
+    binderVolumeRatio: 0,
+    binderDensityKgM3: 0,
+    bagUnitKg: 50,
+    sandVolumeRatio: 0,
+    note: '聚丙烯袋不耐紫外线，长期使用需尽快覆盖防晒防水层或抹灰。',
+  },
 };
 
 /**
@@ -25,47 +106,61 @@ export const MATERIAL_DEFAULTS = {
  * Matches Canadell Table 7: B = 0.50 m -> b = 0.355 m, h = 0.145 m (b + h = B).
  */
 export function getBagDimensions(flatWidthCm) {
-  const B = flatWidthCm / 100; // meters
+  const B = flatWidthCm / 100;
   const b = +(B * 0.71).toFixed(4);
   const h = +(B * 0.29).toFixed(4);
-  // Cross-sectional area of a compacted pillow-shaped bag (elliptical edges)
   const crossSectionArea = b * h * 0.915;
   return { B, b, h, crossSectionArea };
 }
 
 /**
- * Compute dome apex height above springline (wall top) for a given arch profile.
+ * Khalili Chapter 1 (p. 43, 97) barbed wire strand rule:
+ * Domes <= 3.0 m (10 ft) require 1 strand per course; larger domes require 2 strands.
+ */
+export function getWireStrandsForDome(dome) {
+  return dome.diameter <= 3.05 ? 1 : 2;
+}
+
+/**
+ * Compute dome arch apex height above its springline.
  */
 export function getDomeArchHeight(dome, b) {
   const phi = dome.diameter;
   const r0 = phi / 2;
 
   switch (dome.archType) {
-    case 'equilateral': {
-      // Special case of pointed arch with d' = 0: Ra = phi
+    case 'equilateral':
       return Math.sqrt(Math.max(0.01, phi * phi - r0 * r0));
-    }
     case 'pointed': {
-      // Canadell Eq. (11)-(12): Ra = phi + d', center at -(phi/2 + d')
-      // When d' = b (Khalili standard), Ra = phi + b
       const dPrime = dome.curvatureOffset ?? b;
       const Ra = phi + dPrime;
       const offset = r0 + dPrime;
       return Math.sqrt(Math.max(0.01, Ra * Ra - offset * offset));
     }
     case 'parabolic':
-    case 'elliptic': {
-      // User controls height ratio relative to diameter (default ~0.95)
+    case 'elliptic':
       return phi * (dome.heightRatio ?? 0.95);
-    }
     default:
       return Math.sqrt(Math.max(0.01, phi * phi - r0 * r0));
   }
 }
 
 /**
+ * Compute Khalili Height Compass fixed chain length (Appendix IV, p. 281-283).
+ * Standard Lancet dome: anchored at outer wall edge -(r0 + d'), length = phi + d'.
+ */
+export function getHeightCompassLength(dome, b) {
+  const phi = dome.diameter;
+  if (dome.archType === 'equilateral') return phi;
+  if (dome.archType === 'pointed') {
+    const dPrime = dome.curvatureOffset ?? b;
+    return phi + dPrime;
+  }
+  return null; // parabolic/elliptic use coordinate offsets rather than single fixed radius
+}
+
+/**
  * Evaluate inner radius x(z) at height z above springline (z >= 0).
- * Returns null if z is above the apex.
  */
 export function evalArchInnerRadius(dome, b, zAboveSpring) {
   const phi = dome.diameter;
@@ -90,13 +185,11 @@ export function evalArchInnerRadius(dome, b, zAboveSpring) {
       return Math.max(0, Math.sqrt(val) - offset);
     }
     case 'parabolic': {
-      // Canadell Eq. (13): x = (phi / 2) * sqrt(1 - z / H)
       const ratio = 1 - zAboveSpring / H;
       if (ratio <= 0) return 0;
       return r0 * Math.sqrt(ratio);
     }
     case 'elliptic': {
-      // Canadell Eq. (14): x = (phi / 2) * sqrt(1 - (z / H)^2)
       const t = zAboveSpring / H;
       const ratio = 1 - t * t;
       if (ratio <= 0) return 0;
@@ -109,41 +202,32 @@ export function evalArchInnerRadius(dome, b, zAboveSpring) {
 
 /**
  * Evaluate a dome's inner and outer radii at any world elevation z (z=0 is ground level).
- * Returns { rIn, rCenter, rOut, isFoundation, isWall } or null if outside vertical bounds.
+ * Supports both above-grade stem walls (springline > 0) and Khalili sunken springlines (springline < 0).
  */
 export function getDomeRadiiAtZ(dome, bag, z) {
   const { b, h } = bag;
-  const foundationDepth = (dome.foundationRows ?? 3) * h;
-  const wallHeight = dome.wallHeight ?? 0;
+  const foundationRows = dome.foundationRows ?? (dome.diameter <= 3.05 ? 2 : 3);
+  const springlineZ = dome.springlineZ ?? dome.wallHeight ?? 0;
+  const minFoundationZ = Math.min(-foundationRows * h, springlineZ - h);
 
-  if (z < -foundationDepth - 1e-4) return null;
+  if (z < minFoundationZ - 1e-4) return null;
 
-  // Foundation courses (below ground, slightly wider buttress footing optional)
-  if (z < 0) {
+  const isFoundation = z < 0;
+
+  // Below springline: straight stem/foundation wall
+  if (z <= springlineZ) {
     const rIn = dome.diameter / 2;
     return {
       rIn,
       rCenter: rIn + b / 2,
       rOut: rIn + b,
-      isFoundation: true,
-      isWall: false,
+      isFoundation,
+      isWall: !isFoundation,
     };
   }
 
-  // Straight cylindrical stem wall
-  if (z <= wallHeight) {
-    const rIn = dome.diameter / 2;
-    return {
-      rIn,
-      rCenter: rIn + b / 2,
-      rOut: rIn + b,
-      isFoundation: false,
-      isWall: true,
-    };
-  }
-
-  // Dome arch section
-  const zAbove = z - wallHeight;
+  // Above springline: curved dome arch
+  const zAbove = z - springlineZ;
   const rIn = evalArchInnerRadius(dome, b, zAbove);
   if (rIn === null) return null;
 
@@ -154,28 +238,31 @@ export function getDomeRadiiAtZ(dome, bag, z) {
     rIn,
     rCenter: rIn + b / 2,
     rOut: rIn + b,
-    isFoundation: false,
+    isFoundation,
     isWall: false,
   };
 }
 
 /**
- * Generate the raw courses for a single dome (before multi-dome & opening clipping).
+ * Generate raw courses for a single dome, including Khalili Center Compass chain length C_i.
  */
 export function generateDomeCourses(dome, bag) {
   const { b, h } = bag;
-  const foundationRows = dome.foundationRows ?? 3;
-  const wallHeight = dome.wallHeight ?? 0;
+  const foundationRows = dome.foundationRows ?? (dome.diameter <= 3.05 ? 2 : 3);
+  const springlineZ = dome.springlineZ ?? dome.wallHeight ?? 0;
   const archH = getDomeArchHeight(dome, b);
   const minRadius = dome.closedTop ? 0.04 : Math.max(0.12, dome.oculusRadius ?? 0.35);
+  const maxTopZ = springlineZ + archH;
 
   const courses = [];
 
-  // Foundation courses (negative indices: -foundationRows .. -1)
+  // Foundation courses (below z = 0)
   for (let i = -foundationRows; i < 0; i++) {
     const zBottom = i * h;
     const zMid = zBottom + h / 2;
-    const rIn = dome.diameter / 2;
+    const rIn = zMid <= springlineZ ? dome.diameter / 2 : evalArchInnerRadius(dome, b, zMid - springlineZ);
+    if (rIn === null || rIn < minRadius) continue;
+    const dzCompass = Math.max(0, zMid - springlineZ);
     courses.push({
       index: i,
       zBottom,
@@ -183,51 +270,43 @@ export function generateDomeCourses(dome, bag) {
       rIn,
       rCenter: rIn + b / 2,
       rOut: rIn + b,
+      centerCompassLen: Math.hypot(rIn, dzCompass),
       isFoundation: true,
-      isWall: false,
+      isWall: zMid <= springlineZ,
     });
   }
 
   // Above-grade courses (indices 0, 1, 2, ...)
-  const maxCourses = Math.ceil((wallHeight + archH) / h) + 2;
+  const maxCourses = Math.ceil(Math.max(0.5, maxTopZ) / h) + 2;
   for (let i = 0; i < maxCourses; i++) {
     const zBottom = i * h;
     const zMid = zBottom + h / 2;
-    if (zBottom < wallHeight) {
-      const rIn = dome.diameter / 2;
-      courses.push({
-        index: i,
-        zBottom,
-        zMid,
-        rIn,
-        rCenter: rIn + b / 2,
-        rOut: rIn + b,
-        isFoundation: false,
-        isWall: true,
-      });
+    let rIn;
+    let isWall = false;
+    if (zMid <= springlineZ) {
+      rIn = dome.diameter / 2;
+      isWall = true;
     } else {
-      const zAbove = zMid - wallHeight;
-      const rIn = evalArchInnerRadius(dome, b, zAbove);
+      rIn = evalArchInnerRadius(dome, b, zMid - springlineZ);
       if (rIn === null || rIn < minRadius) break;
-      courses.push({
-        index: i,
-        zBottom,
-        zMid,
-        rIn,
-        rCenter: rIn + b / 2,
-        rOut: rIn + b,
-        isFoundation: false,
-        isWall: false,
-      });
     }
+    const dzCompass = Math.max(0, zMid - springlineZ);
+    courses.push({
+      index: i,
+      zBottom,
+      zMid,
+      rIn,
+      rCenter: rIn + b / 2,
+      rOut: rIn + b,
+      centerCompassLen: Math.hypot(rIn, dzCompass),
+      isFoundation: false,
+      isWall,
+    });
   }
 
   return courses;
 }
 
-/**
- * Normalize angle to [-PI, PI]
- */
 function angleDiff(a, b) {
   let d = a - b;
   while (d > Math.PI) d -= Math.PI * 2;
@@ -236,24 +315,23 @@ function angleDiff(a, b) {
 }
 
 /**
- * Check if a point (angle theta on course) is inside a door or window opening of this dome.
+ * Check if angle theta on course is inside a door or window opening.
+ * Supports Arched windows and Khalili Coiled Round Pipe windows.
  */
 function isInsideOpening(dome, course, theta) {
   if (course.isFoundation) return false;
   const z = course.zMid;
 
-  // Primary door opening (pointed arch head matching SuperAdobe construction)
+  // Primary door opening (pointed arch head)
   if (dome.hasDoor) {
-    const doorAngleRad = ((dome.doorAngle ?? 0) * Math.PI) / 180;
+    const doorAngleRad = ((dome.doorAngle ?? 90) * Math.PI) / 180;
     const doorW = dome.doorWidth ?? 0.95;
     const doorH = dome.doorHeight ?? 1.95;
     if (z >= 0 && z < doorH) {
-      // Pointed/arched door profile: straight jambs up to 62% of doorH, then arch narrowing to apex
       const springZ = doorH * 0.62;
       let halfW = doorW / 2;
       if (z > springZ) {
         const t = (z - springZ) / (doorH - springZ);
-        // Smooth pointed arch taper
         halfW = (doorW / 2) * Math.sqrt(Math.max(0, 1 - t * t));
       }
       const angularHalfW = halfW / Math.max(0.3, course.rCenter);
@@ -263,29 +341,46 @@ function isInsideOpening(dome, course, theta) {
     }
   }
 
-  // Optional arched windows
+  // Windows: Arched or Khalili Round Coiled Window
   const winCount = dome.windowCount ?? 0;
   if (winCount > 0) {
-    const winSill = 0.95;
-    const winH = 0.72;
-    const winW = 0.56;
-    if (z > winSill && z < winSill + winH) {
-      const doorAngleRad = ((dome.doorAngle ?? 0) * Math.PI) / 180;
-      const t = (z - winSill) / winH;
-      // Arched window top
-      let halfW = winW / 2;
-      if (t > 0.55) {
-        const u = (t - 0.55) / 0.45;
-        halfW = (winW / 2) * Math.sqrt(Math.max(0, 1 - u * u));
-      }
-      const angularHalfW = halfW / Math.max(0.3, course.rCenter);
+    const winShape = dome.windowShape ?? 'arched';
+    const doorAngleRad = ((dome.doorAngle ?? 90) * Math.PI) / 180;
 
-      for (let w = 0; w < winCount; w++) {
-        // Distribute windows evenly opposite/around the door
-        const step = (Math.PI * 2) / (winCount + 1);
-        const winAngle = doorAngleRad + step * (w + 1);
-        if (Math.abs(angleDiff(theta, winAngle)) < angularHalfW) {
-          return true;
+    if (winShape === 'round') {
+      // Khalili Model 10 Coiled Round Window (diameter ~0.58 m, center at z = 1.25 m)
+      const winCenterZ = 1.25;
+      const winR = 0.30;
+      const dz = z - winCenterZ;
+      if (Math.abs(dz) < winR) {
+        const halfW = Math.sqrt(Math.max(0, winR * winR - dz * dz));
+        const angularHalfW = halfW / Math.max(0.3, course.rCenter);
+        for (let w = 0; w < winCount; w++) {
+          const step = (Math.PI * 2) / (winCount + 1);
+          const winAngle = doorAngleRad + step * (w + 1);
+          if (Math.abs(angleDiff(theta, winAngle)) < angularHalfW) {
+            return true;
+          }
+        }
+      }
+    } else {
+      const winSill = 0.95;
+      const winH = 0.72;
+      const winW = 0.56;
+      if (z > winSill && z < winSill + winH) {
+        const t = (z - winSill) / winH;
+        let halfW = winW / 2;
+        if (t > 0.55) {
+          const u = (t - 0.55) / 0.45;
+          halfW = (winW / 2) * Math.sqrt(Math.max(0, 1 - u * u));
+        }
+        const angularHalfW = halfW / Math.max(0.3, course.rCenter);
+        for (let w = 0; w < winCount; w++) {
+          const step = (Math.PI * 2) / (winCount + 1);
+          const winAngle = doorAngleRad + step * (w + 1);
+          if (Math.abs(angleDiff(theta, winAngle)) < angularHalfW) {
+            return true;
+          }
         }
       }
     }
@@ -295,18 +390,57 @@ function isInsideOpening(dome, course, theta) {
 }
 
 /**
- * Compute full cluster geometry with clean multi-dome interlocking intersections.
- *
- * Solves the common multi-dome problem:
- * 1. Any course segment falling inside ANOTHER dome's interior void is completely removed,
- *    creating a clean, unobstructed pointed-arch portal between connected domes.
- * 2. Where two walls overlap, courses cleanly interlock along the radical axis (power seam)
- *    with alternating course parity (sewn courses), preventing Z-fighting and awkward stubs.
+ * Khalili Chapter 1 (p. 67, 79) hard rule:
+ * Minimum 3-4 ft (~1.0 m) of solid wall mass must exist between major openings.
+ */
+function checkOpeningSpacing(dome, b) {
+  const openings = [];
+  const doorAngleRad = ((dome.doorAngle ?? 90) * Math.PI) / 180;
+  const rMid = dome.diameter / 2 + b / 2;
+
+  if (dome.hasDoor) {
+    openings.push({
+      angle: ((doorAngleRad % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2),
+      halfWidth: (dome.doorWidth ?? 0.95) / 2,
+      kind: 'door',
+    });
+  }
+
+  const winCount = dome.windowCount ?? 0;
+  const winHalfW = dome.windowShape === 'round' ? 0.30 : 0.28;
+  for (let w = 0; w < winCount; w++) {
+    const step = (Math.PI * 2) / (winCount + 1);
+    const a = (((doorAngleRad + step * (w + 1)) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    openings.push({ angle: a, halfWidth: winHalfW, kind: 'window' });
+  }
+
+  if (openings.length < 2) {
+    return { minPierM: Infinity, ok: true };
+  }
+
+  openings.sort((a, b) => a.angle - b.angle);
+  let minPier = Infinity;
+  for (let i = 0; i < openings.length; i++) {
+    const cur = openings[i];
+    const next = openings[(i + 1) % openings.length];
+    let dAng = next.angle - cur.angle;
+    if (dAng <= 0) dAng += Math.PI * 2;
+    const centerArc = rMid * dAng;
+    const clearPier = centerArc - cur.halfWidth - next.halfWidth;
+    minPier = Math.min(minPier, clearPier);
+  }
+
+  return { minPierM: minPier, ok: minPier >= 1.0 };
+}
+
+/**
+ * Compute full cluster geometry with watertight multi-dome intersections,
+ * Khalili compass schedules, structural & opening checks, and full material mix ratios.
  */
 export function computeClusterGeometry(state) {
   const bag = getBagDimensions(state.bagWidthCm);
   const { b, h, crossSectionArea } = bag;
-  const SAMPLES = 160;
+  const SAMPLES = 180;
   const dTheta = (Math.PI * 2) / SAMPLES;
 
   // Step 1: Generate raw courses for all domes
@@ -317,28 +451,40 @@ export function computeClusterGeometry(state) {
       aboveCourses.length > 0
         ? aboveCourses[aboveCourses.length - 1].zBottom + h
         : 0;
+    const heightCompassLen = getHeightCompassLength(dome, b);
+    const wireStrands = getWireStrandsForDome(dome);
     return {
       dome,
       domeIndex: idx,
       courses,
       totalHeight,
       aboveCourseCount: aboveCourses.length,
+      heightCompassLen,
+      wireStrands,
     };
   });
 
-  // Step 2: Clip each dome's courses against openings & neighboring domes
+  // Step 2: Watertight multi-dome clipping
+  // Rule: Never protrude into another dome's interior void (clean open arch portal),
+  // while stopping slightly inside the neighboring wall thickness (rIn + 0.18*b) so
+  // intersecting courses interlock solidly with ZERO gaps or horizontal slits!
   let totalSackLength = 0;
   let totalAboveSackLength = 0;
+  let totalWireLength = 0;
+  let totalOuterPlasterArea = 0;
+  let totalInnerPlasterArea = 0;
   let maxClusterHeight = 0;
   let maxAboveCourses = 0;
 
   const processedDomes = rawDomes.map((entry, idxA) => {
-    const { dome: domeA, courses } = entry;
+    const { dome: domeA, courses, wireStrands } = entry;
     maxClusterHeight = Math.max(maxClusterHeight, entry.totalHeight);
     maxAboveCourses = Math.max(maxAboveCourses, entry.aboveCourseCount);
 
     let domeSackLen = 0;
     let domeAboveSackLen = 0;
+    let domeOuterArea = 0;
+    let domeInnerArea = 0;
 
     const clippedCourses = courses.map((course) => {
       const keep = new Array(SAMPLES).fill(true);
@@ -346,13 +492,12 @@ export function computeClusterGeometry(state) {
       for (let s = 0; s < SAMPLES; s++) {
         const theta = s * dTheta;
 
-        // 1. Check own openings
+        // 1. Own openings
         if (isInsideOpening(domeA, course, theta)) {
           keep[s] = false;
           continue;
         }
 
-        // World coordinates of inner, center, and outer points of this bag segment
         const cosT = Math.cos(theta);
         const sinT = Math.sin(theta);
         const cx = domeA.x + course.rCenter * cosT;
@@ -360,90 +505,53 @@ export function computeClusterGeometry(state) {
         const ix = domeA.x + course.rIn * cosT;
         const iz = domeA.z + course.rIn * sinT;
 
-        // 2. Check against every other dome B
+        // 2. Neighboring domes: clip strictly inside neighbor's interior room
         for (let idxB = 0; idxB < rawDomes.length; idxB++) {
           if (idxB === idxA) continue;
           const domeB = rawDomes[idxB].dome;
           const radiiB = getDomeRadiiAtZ(domeB, bag, course.zMid);
           if (!radiiB) continue;
 
-          const dxC = cx - domeB.x;
-          const dzC = cz - domeB.z;
-          const distC = Math.hypot(dxC, dzC);
+          const distC = Math.hypot(cx - domeB.x, cz - domeB.z);
+          const distI = Math.hypot(ix - domeB.x, iz - domeB.z);
 
-          const dxI = ix - domeB.x;
-          const dzI = iz - domeB.z;
-          const distI = Math.hypot(dxI, dzI);
-
-          // Rule A: Never protrude into another dome's interior void (clean open portal!)
-          // Only apply above foundation so foundation rings remain continuous underground
           if (!course.isFoundation) {
-            if (distC < radiiB.rIn + b * 0.08 || distI < radiiB.rIn - 0.02) {
+            // Clip anything intruding into neighbor's interior cavity so portals are completely clean,
+            // while allowing the wall mass itself to key solidly into the neighbor wall (zero gap!)
+            if (distC < radiiB.rIn + b * 0.22 || distI < radiiB.rIn - 0.01) {
+              keep[s] = false;
+              break;
+            }
+          } else {
+            // Foundation below grade: clip inner overlap so foundation trench doesn't double-count
+            if (idxA > idxB && distC < radiiB.rCenter) {
               keep[s] = false;
               break;
             }
           }
-
-          // Rule B: Wall-to-wall overlap zone -> watertight alternating sewn seam
-          // Compare signed distance to each dome's wall centerline so exactly one dome owns the overlap
-          if (distC < radiiB.rOut - 0.015) {
-            const sign = idxA < idxB ? 1 : -1;
-            const parityBias = (course.index % 2 === 0 ? 1 : -1) * sign * (b * 0.06);
-            if (distC < radiiB.rCenter + parityBias) {
-              keep[s] = false;
-              break;
-            }
-          }
         }
       }
 
-      // Extract contiguous kept arcs
-      const segments = [];
-      let allKept = true;
-      for (let s = 0; s < SAMPLES; s++) {
-        if (!keep[s]) {
-          allKept = false;
-          break;
-        }
-      }
+      const segments = extractKeptSegments(keep, SAMPLES, dTheta);
 
-      if (allKept) {
-        segments.push({ startAngle: 0, endAngle: Math.PI * 2, isFullRing: true });
-      } else {
-        // Find first false index to avoid splitting a wrap-around arc
-        let firstFalse = keep.indexOf(false);
-        let inSeg = false;
-        let segStart = 0;
-
-        for (let offset = 0; offset <= SAMPLES; offset++) {
-          const s = (firstFalse + offset) % SAMPLES;
-          const isKept = offset < SAMPLES ? keep[s] : false;
-
-          if (isKept && !inSeg) {
-            inSeg = true;
-            segStart = firstFalse + offset;
-          } else if (!isKept && inSeg) {
-            inSeg = false;
-            const segEnd = firstFalse + offset;
-            // Filter tiny slivers (< 2 samples)
-            if (segEnd - segStart >= 2) {
-              segments.push({
-                startAngle: segStart * dTheta,
-                endAngle: segEnd * dTheta,
-                isFullRing: false,
-              });
-            }
-          }
-        }
-      }
-
-      // Sum arc length for this course
       let courseLen = 0;
+      let outerArc = 0;
+      let innerArc = 0;
       for (const seg of segments) {
-        courseLen += course.rCenter * (seg.endAngle - seg.startAngle);
+        const span = seg.endAngle - seg.startAngle;
+        courseLen += course.rCenter * span;
+        if (!course.isFoundation) {
+          outerArc += course.rOut * span;
+          innerArc += course.rIn * span;
+        }
       }
+
       domeSackLen += courseLen;
-      if (!course.isFoundation) domeAboveSackLen += courseLen;
+      if (!course.isFoundation) {
+        domeAboveSackLen += courseLen;
+        domeOuterArea += outerArc * h * 1.08; // ~8% slope factor on curved shell
+        domeInnerArea += innerArc * h * 1.08;
+      }
 
       return {
         ...course,
@@ -452,19 +560,26 @@ export function computeClusterGeometry(state) {
       };
     });
 
-    // Optional arched doorway porch on this dome
+    // Optional doorway extension: Entry Vault or Stepped Buttress Walls (Khalili p. 68, 80)
+    const entryStyle = domeA.entryStyle ?? (domeA.hasPorch ? 'vault' : 'none');
     let porch = null;
-    if (domeA.hasDoor && domeA.hasPorch) {
-      porch = computePorchGeometry(domeA, bag);
+    if (domeA.hasDoor && entryStyle !== 'none') {
+      porch = computeEntryGeometry(domeA, bag, entryStyle);
       domeSackLen += porch.sackLength;
       domeAboveSackLen += porch.sackLength;
+      domeOuterArea += porch.plasterArea;
+      domeInnerArea += porch.plasterArea * 0.6;
     }
 
     totalSackLength += domeSackLen;
     totalAboveSackLength += domeAboveSackLen;
+    // Barbed wire: per Khalili diameter rule (1 strand <= 3m, 2 strands > 3m) + 10% overlap/tie allowance
+    totalWireLength += domeAboveSackLen * wireStrands * 1.10;
+    totalOuterPlasterArea += domeOuterArea;
+    totalInnerPlasterArea += domeInnerArea;
 
-    // Structural verification (Canadell et al. 2016)
-    const structural = verifyDomeStructure(domeA, bag, clippedCourses);
+    const openingCheck = checkOpeningSpacing(domeA, b);
+    const structural = verifyDomeStructure(domeA, bag, clippedCourses, openingCheck);
 
     return {
       ...entry,
@@ -472,31 +587,102 @@ export function computeClusterGeometry(state) {
       porch,
       sackLength: domeSackLen,
       aboveSackLength: domeAboveSackLen,
+      outerPlasterArea: domeOuterArea,
+      innerPlasterArea: domeInnerArea,
+      openingCheck,
       structural,
     };
   });
 
-  // Step 3: Exact Union Interior Floor Area via 2D grid integration (no double counting!)
+  // Step 3: Exact Union Interior Floor Area (no double counting)
   const interiorArea = computeClusterUnionArea(state.domes);
 
-  // Step 4: Material quantities
-  const compactedFillM3 = totalSackLength * crossSectionArea;
-  const looseFillM3 = compactedFillM3 * 1.3; // ~30% compaction factor
-  const barbedWireM = totalAboveSackLength * 2; // Double strand between courses
+  // Step 4: Material Mix & Procurement Calculations
+  const mixKey = state.mixPreset ?? 'cement_sandy';
+  const mixSpec = MIX_PRESETS[mixKey] || MIX_PRESETS.cement_sandy;
+  const stabilizerPct = state.stabilizerPct ?? mixSpec.defaultPct;
+  const plasterKey = state.plasterPreset ?? 'lime';
+  const plasterSpec = PLASTER_PRESETS[plasterKey] || PLASTER_PRESETS.lime;
 
-  // Overall cluster safety factor = minimum across all domes
+  const compactedFillM3 = totalSackLength * crossSectionArea;
+  const looseFillM3 = compactedFillM3 * 1.30; // ~30% compaction factor
+
+  const stabFrac = mixSpec.stabilizerType === 'none' ? 0 : stabilizerPct / 100;
+  const earthVolM3 = looseFillM3 * (1 - stabFrac);
+  const sandVolM3 = earthVolM3 * mixSpec.sandShare;
+  const clayVolM3 = earthVolM3 * mixSpec.claySiltShare;
+  const stabilizerVolM3 = looseFillM3 * stabFrac;
+  const stabilizerKg = stabilizerVolM3 * mixSpec.stabilizerDensityKgM3;
+  const stabilizerBags = mixSpec.bagUnitKg > 0 && stabilizerKg > 0 ? Math.ceil(stabilizerKg / mixSpec.bagUnitKg) : 0;
+  const mixWaterLiters = looseFillM3 * mixSpec.waterRatio * 1000;
+
+  // Plaster volumes (Outer + Inner)
+  const totalPlasterAreaM2 = totalOuterPlasterArea + totalInnerPlasterArea;
+  const plasterVolM3 = totalPlasterAreaM2 * plasterSpec.thicknessM;
+  const plasterBinderKg = plasterVolM3 * plasterSpec.binderVolumeRatio * plasterSpec.binderDensityKgM3;
+  const plasterBinderBags =
+    plasterSpec.bagUnitKg > 0 && plasterBinderKg > 0 ? Math.ceil(plasterBinderKg / plasterSpec.bagUnitKg) : 0;
+  const plasterSandM3 = plasterVolM3 * plasterSpec.sandVolumeRatio;
+
+  // Sack tubing & barbed wire procurement rolls
+  const sackLengthWithAllowance = totalSackLength * 1.08; // 8% fold/tuck allowance
+  const sackRolls100m = Math.ceil(sackLengthWithAllowance / 100);
+  const wireRolls400m = Math.ceil(totalWireLength / 400);
+
+  // Overall cluster safety factor & notes
   let minSF = Infinity;
   let worstStructural = null;
+  let anyOpeningWarning = false;
   for (const pd of processedDomes) {
+    if (!pd.openingCheck.ok) anyOpeningWarning = true;
     if (pd.structural.safetyFactor < minSF) {
       minSF = pd.structural.safetyFactor;
       worstStructural = pd.structural;
     }
   }
 
+  let structuralStatus = worstStructural?.status ?? 'stable';
+  let structuralNote = worstStructural?.note ?? '结构稳定 · 满足叠合与抗滑验算';
+  if (anyOpeningWarning && structuralStatus === 'stable') {
+    structuralStatus = 'caution';
+    structuralNote = '开洞实墙间距 < 1.0m（Khalili 规范建议 ≥ 1.0m 实墙）';
+  }
+
+  // Summarize wire strand rule across cluster
+  const strandsSet = new Set(processedDomes.map((d) => d.wireStrands));
+  const wireStrandLabel =
+    strandsSet.size === 1
+      ? strandsSet.has(1)
+        ? '层间单道 (Ø≤3m)'
+        : '层间双道 (Ø>3m)'
+      : '主双道/壁龛单道';
+
   return {
     bag,
     domes: processedDomes,
+    mix: {
+      preset: mixSpec,
+      stabilizerPct: mixSpec.stabilizerType === 'none' ? 0 : stabilizerPct,
+      earthVolM3,
+      sandVolM3,
+      clayVolM3,
+      stabilizerVolM3,
+      stabilizerKg,
+      stabilizerBags,
+      mixWaterLiters,
+      plasterPreset: plasterSpec,
+      outerPlasterAreaM2: totalOuterPlasterArea,
+      innerPlasterAreaM2: totalInnerPlasterArea,
+      totalPlasterAreaM2,
+      plasterVolM3,
+      plasterBinderKg,
+      plasterBinderBags,
+      plasterSandM3,
+      sackLengthWithAllowance,
+      sackRolls100m,
+      wireRolls400m,
+      wireStrandLabel,
+    },
     metrics: {
       maxHeight: maxClusterHeight,
       interiorArea,
@@ -506,100 +692,173 @@ export function computeClusterGeometry(state) {
       totalSackLength,
       compactedFillM3,
       looseFillM3,
-      barbedWireM,
+      barbedWireM: totalWireLength,
+      wireStrandLabel,
       safetyFactor: Number.isFinite(minSF) ? minSF : 1.5,
-      structuralStatus: worstStructural?.status ?? 'stable',
-      structuralNote: worstStructural?.note ?? '结构稳定',
+      structuralStatus,
+      structuralNote,
     },
   };
 }
 
+function extractKeptSegments(keep, SAMPLES, dTheta) {
+  const segments = [];
+  let allKept = true;
+  for (let s = 0; s < SAMPLES; s++) {
+    if (!keep[s]) {
+      allKept = false;
+      break;
+    }
+  }
+  if (allKept) {
+    return [{ startAngle: 0, endAngle: Math.PI * 2, isFullRing: true }];
+  }
+
+  const firstFalse = keep.indexOf(false);
+  let inSeg = false;
+  let segStart = 0;
+
+  for (let offset = 0; offset <= SAMPLES; offset++) {
+    const s = (firstFalse + offset) % SAMPLES;
+    const isKept = offset < SAMPLES ? keep[s] : false;
+
+    if (isKept && !inSeg) {
+      inSeg = true;
+      segStart = firstFalse + offset;
+    } else if (!isKept && inSeg) {
+      inSeg = false;
+      const segEnd = firstFalse + offset;
+      if (segEnd - segStart >= 2) {
+        segments.push({
+          startAngle: segStart * dTheta,
+          endAngle: segEnd * dTheta,
+          isFullRing: false,
+        });
+      }
+    }
+  }
+  return segments;
+}
+
 /**
- * Compute an arched SuperAdobe entry porch extending from a dome's doorway.
+ * Compute Entry Vault or Stepped Buttress Walls (Khalili Ch. 1, p. 68 & p. 80).
  */
-function computePorchGeometry(dome, bag) {
+function computeEntryGeometry(dome, bag, style) {
   const { b, h } = bag;
-  const depth = dome.porchDepth ?? 1.1;
+  const baseDepth = dome.porchDepth ?? 1.15;
   const doorW = dome.doorWidth ?? 0.95;
   const doorH = dome.doorHeight ?? 1.95;
-  const doorAngleRad = ((dome.doorAngle ?? 0) * Math.PI) / 180;
+  const doorAngleRad = ((dome.doorAngle ?? 90) * Math.PI) / 180;
   const rBaseOut = dome.diameter / 2 + b;
 
   const courses = [];
-  const numCourses = Math.ceil((doorH + b * 0.6) / h);
   let sackLength = 0;
+  let plasterArea = 0;
 
-  let closedRidge = false;
-  for (let i = 0; i < numCourses + 2; i++) {
-    const zBottom = i * h;
-    const zMid = zBottom + h / 2;
-    const springZ = doorH * 0.62;
+  if (style === 'buttress') {
+    // Khalili p. 68: Stepped Buttress Walls (step back with height, doubling as construction steps!)
+    const maxButtressH = doorH * 0.85;
+    const numCourses = Math.ceil(maxButtressH / h);
+    const halfClear = doorW / 2 + b * 0.55;
 
-    if (zMid <= springZ) {
-      const halfClear = doorW / 2 + b / 2;
+    for (let i = 0; i < numCourses; i++) {
+      const zBottom = i * h;
+      const zMid = zBottom + h / 2;
+      const progress = i / Math.max(1, numCourses - 1);
+      // Step back smoothly from baseDepth down to 0.35m at top
+      const stepDepth = Math.max(0.35, baseDepth * (1 - progress * 0.68));
       courses.push({
         index: i,
         zBottom,
         zMid,
         type: 'walls',
         halfSpan: halfClear,
-        depth,
+        depth: stepDepth,
       });
-      sackLength += depth * 2;
-    } else {
-      const t = Math.min(1, (zMid - springZ) / Math.max(0.2, doorH - springZ));
-      const halfClear = (doorW / 2) * Math.sqrt(Math.max(0, 1 - t * t)) + b * 0.35;
-      if (t >= 0.96 || halfClear <= b * 0.55) {
-        courses.push({
-          index: i,
-          zBottom,
-          zMid,
-          type: 'ridge',
-          halfSpan: 0,
-          depth,
-        });
-        sackLength += depth;
-        closedRidge = true;
-        break;
-      } else {
+      sackLength += stepDepth * 2;
+      plasterArea += stepDepth * h * 4;
+    }
+  } else {
+    // Arched Entry Vault closing with a solid central keystone ridge course
+    const numCourses = Math.ceil((doorH + b * 0.6) / h);
+    let closedRidge = false;
+    for (let i = 0; i < numCourses + 2; i++) {
+      const zBottom = i * h;
+      const zMid = zBottom + h / 2;
+      const springZ = doorH * 0.62;
+
+      if (zMid <= springZ) {
+        const halfClear = doorW / 2 + b / 2;
         courses.push({
           index: i,
           zBottom,
           zMid,
           type: 'walls',
           halfSpan: halfClear,
-          depth,
+          depth: baseDepth,
         });
-        sackLength += depth * 2;
+        sackLength += baseDepth * 2;
+        plasterArea += baseDepth * h * 2;
+      } else {
+        const t = Math.min(1, (zMid - springZ) / Math.max(0.2, doorH - springZ));
+        const halfClear = (doorW / 2) * Math.sqrt(Math.max(0, 1 - t * t)) + b * 0.35;
+        if (t >= 0.96 || halfClear <= b * 0.55) {
+          courses.push({
+            index: i,
+            zBottom,
+            zMid,
+            type: 'ridge',
+            halfSpan: 0,
+            depth: baseDepth,
+          });
+          sackLength += baseDepth;
+          plasterArea += baseDepth * b;
+          closedRidge = true;
+          break;
+        } else {
+          courses.push({
+            index: i,
+            zBottom,
+            zMid,
+            type: 'walls',
+            halfSpan: halfClear,
+            depth: baseDepth,
+          });
+          sackLength += baseDepth * 2;
+          plasterArea += baseDepth * h * 2.2;
+        }
       }
     }
-  }
-  if (!closedRidge && courses.length > 0) {
-    const last = courses[courses.length - 1];
-    courses.push({
-      index: last.index + 1,
-      zBottom: last.zBottom + h,
-      zMid: last.zMid + h,
-      type: 'ridge',
-      halfSpan: 0,
-      depth,
-    });
-    sackLength += depth;
+    if (!closedRidge && courses.length > 0) {
+      const last = courses[courses.length - 1];
+      courses.push({
+        index: last.index + 1,
+        zBottom: last.zBottom + h,
+        zMid: last.zMid + h,
+        type: 'ridge',
+        halfSpan: 0,
+        depth: baseDepth,
+      });
+      sackLength += baseDepth;
+      plasterArea += baseDepth * b;
+    }
   }
 
   return {
+    style,
     doorAngleRad,
-    rStart: rBaseOut - b * 0.35,
-    depth,
+    rStart: rBaseOut - b * 0.38,
+    depth: baseDepth,
     doorW,
     doorH,
     courses,
     sackLength,
+    plasterArea,
   };
 }
 
 /**
- * Compute exact union floor area of all domes (in m²) using deterministic grid sampling.
+ * Exact union interior floor area of all domes (m²) via deterministic grid integration.
  */
 function computeClusterUnionArea(domes) {
   if (!domes.length) return 0;
@@ -647,10 +906,9 @@ function computeClusterUnionArea(domes) {
 }
 
 /**
- * Structural verification for a SuperAdobe dome based on
- * Canadell, Blanco & Cavalaro (2016), Section 4.2 & 4.3 (Tables 5 & 6, Eqs. 15-51).
+ * Structural verification (Canadell et al. 2016 + Khalili springline & opening rules).
  */
-export function verifyDomeStructure(dome, bag, courses) {
+export function verifyDomeStructure(dome, bag, courses, openingCheck) {
   const { b, h } = bag;
   const { density, cBw, muBags, fAdobe, tBag, kp } = MATERIAL_DEFAULTS;
 
@@ -660,28 +918,26 @@ export function verifyDomeStructure(dome, bag, courses) {
   }
 
   const n = above.length;
-  // Eq. (23): Weight of each row W_i = gamma_N * 2 * pi * RC_i * b * h
   const W = above.map((c) => density * 2 * Math.PI * c.rCenter * b * h);
+
+  // Sunken springline bonus: earth acts as continuous natural buttress (Khalili p. 284)
+  const springlineZ = dome.springlineZ ?? dome.wallHeight ?? 0;
+  const earthButtressFactor = springlineZ < -0.05 ? 1.12 : springlineZ > 1.2 ? 0.90 : 1.0;
 
   let minSF = Infinity;
   let governingMode = 'stable';
   let minOverlapRatio = 1.0;
 
-  // Evaluate from bottom row to near-top row
   for (let i = 0; i < n - 1; i++) {
     const c = above[i];
     const cAbove = above[i + 1];
 
-    // Effective contact width between consecutive courses (Eqs. 18-19)
-    // Inner limit of upper course vs outer limit of lower course
     const overlap = Math.max(0.01, c.rOut - cAbove.rIn);
     const overlapRatio = Math.min(1, overlap / b);
     minOverlapRatio = Math.min(minOverlapRatio, overlapRatio);
 
-    // Effective contact area Eq. (22)
     const AzEf = 2 * Math.PI * c.rCenter * Math.min(b, overlap);
 
-    // Accumulated weight above row i (Eq. 24) & center of gravity (Eqs. 25-26)
     let Wt = 0;
     let sumWR = 0;
     let sumWZ = 0;
@@ -695,31 +951,17 @@ export function verifyDomeStructure(dome, bag, courses) {
     const Xg = sumWR / Wt;
     const Zg = sumWZ / Wt;
     const dZ = Math.max(h * 0.5, Zg - c.zMid);
-
-    // Kern limits (Eqs. 20-21)
     const RklExt = c.rCenter + b / 6;
-
-    // Horizontal radial force required to keep resultant within kern (Eq. 28)
     const FhMax = Math.max(0, (Wt * Math.max(0, RklExt - Xg)) / dZ);
 
-    // Discontinuous vs Continuous row classification (Section 4.3)
     const isContinuous = c.segments.length === 1 && c.segments[0].isFullRing;
-
-    // Vertical axial stress Eq. (34)
     const sigmaV = Wt / Math.max(0.05, AzEf);
 
-    // 1. Adobe compression check (Eq. 47)
     const sfAdobe = fAdobe / Math.max(1, sigmaV * 1.35);
-
-    // 2. Bag burst check (Eq. 50)
     const sfBag = ((2 * kp * tBag) / h) / Math.max(1, sigmaV * 1.35);
-
-    // 3. Slipping check (Eq. 45) — critical for discontinuous rows & upper courses
     const slipResist = cBw * AzEf + Wt * muBags;
     const slipDemand = Math.max(0.01, FhMax * (isContinuous ? 0.45 : 1.0));
-    const sfSlip = slipResist / slipDemand;
-
-    // 4. Local roll-over & corbelling geometric coherence (Eq. 43 + overlap stability)
+    const sfSlip = (slipResist / slipDemand) * earthButtressFactor;
     const sfOverlap = overlapRatio / 0.52;
 
     const rowSF = Math.min(sfAdobe, sfBag, sfSlip, sfOverlap);
@@ -732,10 +974,12 @@ export function verifyDomeStructure(dome, bag, courses) {
     }
   }
 
-  // Clamp display SF to reasonable architectural range
   const sf = Math.max(0.3, Math.min(3.5, minSF));
   let status = 'stable';
-  let note = '结构稳定 · 满足叠合与抗滑验算';
+  let note =
+    springlineZ < -0.05
+      ? '结构稳定 · 地下起拱（土体自然扶壁增益）'
+      : '结构稳定 · 满足叠合与抗滑验算';
 
   if (sf < 1.0) {
     status = 'critical';
@@ -745,7 +989,10 @@ export function verifyDomeStructure(dome, bag, courses) {
         : '局部抗滑/倾覆偏低 · 建议加宽土袋或减小直径';
   } else if (sf < 1.25) {
     status = 'caution';
-    note = '安全裕度偏紧 · 建议适当加宽土袋或提高尖拱比';
+    note = '安全裕度偏紧 · 建议适当加宽土袋或降低起拱线';
+  } else if (openingCheck && !openingCheck.ok) {
+    status = 'caution';
+    note = `洞口实墙间距 ${openingCheck.minPierM.toFixed(2)}m < 1.0m（Khalili 规范建议 ≥ 1.0m）`;
   }
 
   return {

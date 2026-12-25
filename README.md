@@ -1,17 +1,23 @@
 # SUPERADOBE STUDIO
 
-极简建筑风 **SuperAdobe / Earthbag 土袋穹顶** 3D 参数化生成器，支持单穹顶与多穹顶组合设计、实时结构验算与建筑剖面图纸（SVG / PNG）导出。
+极简建筑风 **SuperAdobe / Earthbag 土袋穹顶** 3D 参数化生成器，融合 **Nader Khalili《Emergency Sandbag Shelter and Eco-Village Manual》(2008)** 与 **Canadell et al. (2016)** 构造和力学规范，支持单穹顶与多穹顶聚落设计、Khalili 双圆规放样、用料配比报告与建筑剖面图纸（SVG / PNG）导出。
+
+- **在线访问**：https://hicissyli.github.io/superadobe-studio/
 
 ## 核心特性
 
-- **单穹顶 & 多穹顶组合**：内置 `经典单穹顶`、`Eco-Dome 生态穹顶`（主穹顶 + 3 对称壁龛）、`双穹顶连通`、`三叶聚落` 预设，并支持自由增减与拖动定位。
-- **干净的多穹顶交接算法**：自动裁切侵入相邻穹顶内部净空的土袋层，形成通透的尖拱连通门洞，并在墙体交叠区采用交错缝合（sewn courses）处理。
-- **基于工程文献的几何与结构验算**：
-  - 4 种拱形曲线（尖拱 Pointed / 等边尖拱 Equilateral / 抛物线 Parabolic / 椭圆拱 Elliptic），源自 Canadell, Blanco & Cavalaro (2016) *Materials & Design* 96: 270–282 与 Nader Khalili 双圆规法。
-  - 土袋平铺宽度自动换算夯实尺寸（$b \approx 0.71B,\; h \approx 0.29B$），实时计算叠合与抗滑安全系数（SF）。
-- **极简核心参数与剖面图纸导出**：
-  - 实时统计总高度、室内净面积（多穹顶去重并集面积）、土袋层数与总长、夯实/松散土方量、层间双道铁丝估算。
-  - 一键导出包含 **Section A–A 剖面图 + Key Plan 平面定位 + 参数表** 的高清 PNG 或矢量 SVG 建筑图纸。
+- **单穹顶 & Khalili 经典多穹顶聚落**：
+  - 内置 `经典单穹顶`、`Eco-Dome 生态穹顶`（四叶草型）、`双 Eco-Dome`、`七圆蜂巢（Honeycomb in Sevens）`、`海螺渐变（Seashell Spiral）` 预设，支持自由增删与 X/Z 定位。
+  - **实体封口 3D 剖切与无隙交接算法**：自动裁切侵入相邻穹顶净空的土袋形成通透尖拱门洞，3D 剖切面实体封口无空心锯齿与阴影伪影。
+- **Khalili 双圆规放样与地下起拱线**：
+  - 支持将 **起拱线标高（Springline）** 设在地下（土体自然扶壁增益）或地上直墙。
+  - 开启 **双圆规** 或拖动 **逐层建造预览** 时，实时渲染高度圆规（Height Compass $H$）与中心圆规（Center Compass $C_i$）链长并输出逐层放样表。
+- **开洞与构造硬规则校核**：
+  - 支持 **拱形门廊（Entry Vault）** 与 **阶梯扶壁（Stepped Buttress）** 入口构造，以及 **尖拱窗 / 圆形窗（Coiled Round Window）**。
+  - 自动校核 Canadell 叠合/抗滑安全系数（SF）、Khalili **开洞实墙间距 $\ge 1.0\text{ m}$** 规则，并按直径分档计算刺铁丝道数（$\varnothing \le 3.0\text{ m}$ 单道，$> 3.0\text{ m}$ 双道）。
+- **用料配比与一键报告 / 图纸导出**：
+  - 支持 **水泥稳定沙壤土 / 石灰稳定黏土 / 纯原土** 与 **三层石灰抹灰 (1:3) / 稳定土抹灰 (1:10)** 配比计算（精确到原土砂/黏土级配、水泥/石灰袋数、拌合水量、土袋与铁丝卷数）。
+  - 一键导出 **SVG / 高清 PNG 建筑剖面图纸**，以及支持打印存 PDF / 下载 Markdown 的 **完整设计与用料配比报告**。
 
 ## 本地运行
 
@@ -19,11 +25,3 @@
 npm install
 npm run dev
 ```
-
-## 构建与部署
-
-```bash
-npm run build
-```
-
-仓库已配置 `.github/workflows/deploy.yml`，在 GitHub 仓库的 **Settings → Pages → Source** 中选择 **GitHub Actions** 即可自动部署上线。

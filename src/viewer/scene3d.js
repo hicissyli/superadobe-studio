@@ -3,8 +3,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 /**
  * Minimalist architectural 3D renderer for SuperAdobe domes & clusters.
- * Renders pillowed earthbag courses, double barbed wire, lime plaster shell,
- * Khalili double-compass drafting arcs, and real-time section cuts.
+ * Features:
+ * - Pillowed earthbag courses with watertight multi-dome interlocking (zero Z-fighting)
+ * - True solid-capped geometric 3D section cut (no hollow tubes, no ghost floor shadows)
+ * - Interactive Khalili Double-Compass (Height Compass + live Center Compass ray)
+ * - Optional double/single barbed wire & lime plaster shell
  */
 export class DomeScene3D {
   constructor(container, { onSelectDome } = {}) {
@@ -12,18 +15,15 @@ export class DomeScene3D {
     this.onSelectDome = onSelectDome;
     this.domeHitMeshes = [];
 
-    // Scene setup — warm architectural drafting paper atmosphere
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xf3efe8);
-    this.scene.fog = new THREE.Fog(0xf3efe8, 26, 58);
+    this.scene.fog = new THREE.Fog(0xf3efe8, 28, 64);
 
-    // Camera
     const w = container.clientWidth || 800;
     const h = container.clientHeight || 600;
-    this.camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 120);
+    this.camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 140);
     this.camera.position.set(7.5, 5.8, 9.2);
 
-    // Renderer
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: false,
@@ -33,36 +33,24 @@ export class DomeScene3D {
     this.renderer.setSize(w, h);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.localClippingEnabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     container.appendChild(this.renderer.domElement);
 
-    // Controls
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.07;
     this.controls.maxPolarAngle = Math.PI * 0.495;
     this.controls.minDistance = 2.5;
-    this.controls.maxDistance = 32;
+    this.controls.maxDistance = 38;
     this.controls.target.set(0, 1.5, 0);
 
-    // Section clipping plane (slices along Z = 0, keeping Z <= 0)
-    this.clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.001);
-    this.activeClipPlanes = [];
-
-    // Lighting — soft desert studio daylight
     this._setupLights();
     this._setupGround();
 
-    // Dynamic geometry group
     this.modelGroup = new THREE.Group();
     this.scene.add(this.modelGroup);
 
-    // Selection ring on ground
-    this.selectionRing = null;
-
-    // Raycaster for clicking domes
     this.raycaster = new THREE.Raycaster();
     this.pointerDownPos = new THREE.Vector2();
     this.renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -73,27 +61,25 @@ export class DomeScene3D {
       if (dist < 5) this._handleClick(e);
     });
 
-    // Resize observer
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
 
-    // Animation loop
     this._animating = true;
     this._loop();
   }
 
   _setupLights() {
-    const hemi = new THREE.HemisphereLight(0xfffaf2, 0xd8cbb8, 0.85);
+    const hemi = new THREE.HemisphereLight(0xfffaf2, 0xd8cbb8, 0.88);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff5e4, 1.35);
-    sun.position.set(10, 16, 11);
+    const sun = new THREE.DirectionalLight(0xfff5e4, 1.32);
+    sun.position.set(11, 17, 12);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 2048;
     sun.shadow.mapSize.height = 2048;
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 40;
-    const d = 11;
+    sun.shadow.camera.far = 48;
+    const d = 13;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
@@ -101,14 +87,13 @@ export class DomeScene3D {
     sun.shadow.bias = -0.0004;
     this.scene.add(sun);
 
-    const fill = new THREE.DirectionalLight(0xe2e8f0, 0.42);
-    fill.position.set(-10, 7, -8);
+    const fill = new THREE.DirectionalLight(0xe2e8f0, 0.44);
+    fill.position.set(-10, 8, -9);
     this.scene.add(fill);
   }
 
   _setupGround() {
-    // Matte architectural ground plane
-    const groundGeo = new THREE.CircleGeometry(28, 96);
+    const groundGeo = new THREE.CircleGeometry(32, 96);
     groundGeo.rotateX(-Math.PI / 2);
     const groundMat = new THREE.MeshStandardMaterial({
       color: 0xece6dc,
@@ -117,42 +102,47 @@ export class DomeScene3D {
     });
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.receiveShadow = true;
-    ground.position.y = -0.002;
+    ground.position.y = -0.003;
     this.scene.add(ground);
 
-    // Subtle concentric architectural scale rings (every 2m)
     const ringMat = new THREE.LineBasicMaterial({
       color: 0xd5cbbe,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.6,
     });
-    for (const r of [2, 4, 6, 8, 10]) {
+    for (const r of [2, 4, 6, 8, 10, 12]) {
       const pts = [];
       const segs = 96;
       for (let i = 0; i <= segs; i++) {
         const a = (i / segs) * Math.PI * 2;
         pts.push(new THREE.Vector3(Math.cos(a) * r, 0.003, Math.sin(a) * r));
       }
-      const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
-      this.scene.add(new THREE.Line(lineGeo, ringMat));
+      this.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat));
     }
 
-    // Subtle crosshairs along X and Z axes
     const axisMat = new THREE.LineBasicMaterial({
       color: 0xcbc0b0,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.45,
     });
-    const xLine = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-11, 0.003, 0),
-      new THREE.Vector3(11, 0.003, 0),
-    ]);
-    const zLine = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 0.003, -11),
-      new THREE.Vector3(0, 0.003, 11),
-    ]);
-    this.scene.add(new THREE.Line(xLine, axisMat));
-    this.scene.add(new THREE.Line(zLine, axisMat));
+    this.scene.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(-13, 0.003, 0),
+          new THREE.Vector3(13, 0.003, 0),
+        ]),
+        axisMat
+      )
+    );
+    this.scene.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(0, 0.003, -13),
+          new THREE.Vector3(0, 0.003, 13),
+        ]),
+        axisMat
+      )
+    );
   }
 
   _handleClick(event) {
@@ -169,9 +159,6 @@ export class DomeScene3D {
     }
   }
 
-  /**
-   * Rebuild the 3D scene from computed cluster geometry & display options.
-   */
   update(clusterData, options = {}) {
     const {
       selectedDomeId = null,
@@ -180,10 +167,9 @@ export class DomeScene3D {
       showPlaster = false,
       showCompass = false,
       sectionCut = false,
-      visibleCourseLimit = null, // null = all courses
+      visibleCourseLimit = null,
     } = options;
 
-    // Clear previous model group
     while (this.modelGroup.children.length > 0) {
       const child = this.modelGroup.children[0];
       this.modelGroup.remove(child);
@@ -197,27 +183,17 @@ export class DomeScene3D {
     }
     this.domeHitMeshes = [];
 
-    // Update clipping plane
-    this.activeClipPlanes = sectionCut ? [this.clipPlane] : [];
-    if (sectionCut) {
-      // Slice through Z = 0 (or selected dome's Z)
-      const activeEntry = clusterData.domes.find((d) => d.dome.id === selectedDomeId) || clusterData.domes[0];
-      const cutZ = activeEntry ? activeEntry.dome.z : 0;
-      this.clipPlane.constant = cutZ + 0.002;
-      this.controls.maxPolarAngle = Math.PI * 0.54;
-    } else {
-      this.controls.maxPolarAngle = Math.PI * 0.495;
-    }
+    const activeEntry =
+      clusterData.domes.find((d) => d.dome.id === selectedDomeId) || clusterData.domes[0];
+    const cutZ = sectionCut ? (activeEntry ? activeEntry.dome.z : 0) : null;
+    this.controls.maxPolarAngle = sectionCut ? Math.PI * 0.54 : Math.PI * 0.495;
 
     const { b, h } = clusterData.bag;
 
-    // Materials
     const bagMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.9,
       metalness: 0.02,
-      clippingPlanes: this.activeClipPlanes,
-      side: sectionCut ? THREE.DoubleSide : THREE.FrontSide,
     });
 
     const plasterMat = new THREE.MeshStandardMaterial({
@@ -225,32 +201,47 @@ export class DomeScene3D {
       roughness: 0.88,
       metalness: 0.0,
       transparent: showCourses,
-      opacity: showCourses ? 0.58 : 1.0,
-      clippingPlanes: this.activeClipPlanes,
+      opacity: showCourses ? 0.56 : 1.0,
       side: THREE.DoubleSide,
     });
 
     const wireMat = new THREE.LineBasicMaterial({
       color: 0x6e5d4f,
       transparent: true,
-      opacity: 0.75,
-      clippingPlanes: this.activeClipPlanes,
+      opacity: 0.78,
     });
 
     for (const entry of clusterData.domes) {
-      const { dome, courses, porch } = entry;
+      const { dome, domeIndex, courses, porch, wireStrands } = entry;
       const isSelected = dome.id === selectedDomeId;
 
-      // Filter courses by visibleCourseLimit (build animation slider)
-      const activeCourses = courses.filter((c) => {
-        if (c.isFoundation) return sectionCut; // show foundation below ground only in section cut
-        if (visibleCourseLimit !== null && c.index >= visibleCourseLimit) return false;
-        return true;
-      });
+      const activeCourses = courses
+        .filter((c) => {
+          if (c.isFoundation) return sectionCut;
+          if (visibleCourseLimit !== null && c.index >= visibleCourseLimit) return false;
+          return true;
+        })
+        .map((c) => {
+          if (cutZ === null) return c;
+          return {
+            ...c,
+            segments: clipSegmentsToHalfSpaceZ(c.segments, dome.z, c.rCenter, cutZ),
+          };
+        })
+        .filter((c) => c.segments.length > 0);
 
-      // 1. Pillowed Earthbag Courses (single merged BufferGeometry per dome!)
+      // 1. Pillowed Earthbag Courses with solid end-caps at openings & section plane
       if (showCourses && activeCourses.length > 0) {
-        const bagGeo = buildDomeCoursesGeometry(dome, activeCourses, porch, b, h, visibleCourseLimit);
+        const bagGeo = buildDomeCoursesGeometry(
+          dome,
+          domeIndex,
+          activeCourses,
+          porch,
+          b,
+          h,
+          visibleCourseLimit,
+          cutZ
+        );
         if (bagGeo) {
           const mesh = new THREE.Mesh(bagGeo, bagMat);
           mesh.castShadow = true;
@@ -261,7 +252,7 @@ export class DomeScene3D {
         }
       }
 
-      // 2. Smooth Plaster Shell (optional)
+      // 2. Smooth Lime Plaster Shell
       if (showPlaster && activeCourses.length > 0) {
         const plasterGeo = buildPlasterShellGeometry(dome, activeCourses, b, h);
         if (plasterGeo) {
@@ -274,46 +265,48 @@ export class DomeScene3D {
         }
       }
 
-      // 3. Double-strand Barbed Wire (optional)
+      // 3. Barbed Wire (single or double strand per Khalili diameter rule)
       if (showWire && activeCourses.length > 0) {
-        const wireGeo = buildBarbedWireGeometry(dome, activeCourses, b, h);
+        const wireGeo = buildBarbedWireGeometry(dome, activeCourses, b, h, wireStrands);
         if (wireGeo) {
-          const lines = new THREE.LineSegments(wireGeo, wireMat);
-          this.modelGroup.add(lines);
+          this.modelGroup.add(new THREE.LineSegments(wireGeo, wireMat));
         }
       }
 
-      // 4. Selection ground ring (only in multi-dome mode)
+      // 4. Selection ground ring in cluster mode
       if (isSelected && clusterData.domes.length > 1) {
         const rSel = dome.diameter / 2 + b + 0.16;
         const pts = [];
         for (let i = 0; i <= 72; i++) {
           const a = (i / 72) * Math.PI * 2;
-          pts.push(new THREE.Vector3(dome.x + Math.cos(a) * rSel, 0.012, dome.z + Math.sin(a) * rSel));
+          const pz = dome.z + Math.sin(a) * rSel;
+          if (cutZ !== null && pz > cutZ + 0.02) continue;
+          pts.push(new THREE.Vector3(dome.x + Math.cos(a) * rSel, 0.012, pz));
         }
-        const selGeo = new THREE.BufferGeometry().setFromPoints(pts);
-        const selMat = new THREE.LineBasicMaterial({ color: 0xa85a3a, linewidth: 2 });
-        this.modelGroup.add(new THREE.Line(selGeo, selMat));
+        if (pts.length > 1) {
+          const selMat = new THREE.LineBasicMaterial({ color: 0xa85a3a });
+          this.modelGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), selMat));
+        }
       }
 
-      // 5. Khalili Double-Compass Drafting Arcs (on selected dome or first dome)
+      // 5. Khalili Double-Compass Drafting Overlay (Height Compass + live Center Compass)
       if (showCompass && (isSelected || clusterData.domes.length === 1)) {
-        const compassGroup = buildCompassOverlay(dome, b);
-        this.modelGroup.add(compassGroup);
+        const aboveVisible = activeCourses.filter((c) => !c.isFoundation);
+        const topCourse = aboveVisible.length > 0 ? aboveVisible[aboveVisible.length - 1] : null;
+        this.modelGroup.add(buildCompassOverlay(dome, b, topCourse));
       }
     }
 
-    // Subtle section cut indicator line on ground when sectionCut is active
-    if (sectionCut) {
-      const cutZ = this.clipPlane.constant;
+    // Section plane dashed line on ground
+    if (cutZ !== null) {
       const cutLineGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(-8, 0.015, cutZ),
-        new THREE.Vector3(8, 0.015, cutZ),
+        new THREE.Vector3(-10, 0.014, cutZ),
+        new THREE.Vector3(10, 0.014, cutZ),
       ]);
       const cutLineMat = new THREE.LineDashedMaterial({
         color: 0xa85a3a,
-        dashSize: 0.25,
-        gapSize: 0.15,
+        dashSize: 0.24,
+        gapSize: 0.14,
       });
       const cutLine = new THREE.Line(cutLineGeo, cutLineMat);
       cutLine.computeLineDistances();
@@ -321,11 +314,7 @@ export class DomeScene3D {
     }
   }
 
-  /**
-   * Smoothly move camera to an architectural preset view.
-   */
   setCameraPreset(preset, clusterData) {
-    // Compute cluster bounding center & radius
     let cx = 0,
       cz = 0,
       maxR = 3;
@@ -354,7 +343,7 @@ export class DomeScene3D {
         this.controls.target.set(cx, midY, cz);
         break;
       case 'plan':
-        this.camera.position.set(cx, dist * 1.45, cz + 0.01);
+        this.camera.position.set(cx, dist * 1.48, cz + 0.01);
         this.controls.target.set(cx, 0, cz);
         break;
       case 'elev':
@@ -362,8 +351,8 @@ export class DomeScene3D {
         this.controls.target.set(cx, midY, cz);
         break;
       case 'section':
-        this.camera.position.set(cx, midY + 0.15, cz + dist * 1.18);
-        this.controls.target.set(cx, midY * 0.9, cz);
+        this.camera.position.set(cx, midY + 0.12, cz + dist * 1.15);
+        this.controls.target.set(cx, midY * 0.88, cz);
         break;
     }
     this.controls.update();
@@ -393,15 +382,52 @@ export class DomeScene3D {
 }
 
 /**
- * Build a merged BufferGeometry of pillowed earthbag course arcs + porch for one dome.
+ * Geometrically clip circular arc segments to the half-space Z <= cutZ.
+ * Produces clean exact cut boundaries so every sliced bag receives a solid cross-section cap!
  */
-function buildDomeCoursesGeometry(dome, courses, porch, b, h, visibleCourseLimit) {
+function clipSegmentsToHalfSpaceZ(segments, domeZ, rCenter, cutZ) {
+  const s = (cutZ - domeZ) / Math.max(0.01, rCenter);
+  if (s >= 1) return segments; // entire ring is behind cutZ -> keep all
+  if (s <= -1) return []; // entire ring is in front of cutZ -> clip all
+
+  // sin(theta) <= s holds for theta in [PI - alpha, 2*PI + alpha], where alpha = asin(s)
+  const alpha = Math.asin(s);
+  const keepStart = Math.PI - alpha;
+  const keepEnd = Math.PI * 2 + alpha;
+
+  const out = [];
+  for (const seg of segments) {
+    // Check intersection with shifted copies of [keepStart, keepEnd]
+    for (const shift of [-Math.PI * 2, 0, Math.PI * 2]) {
+      const a0 = Math.max(seg.startAngle, keepStart + shift);
+      const a1 = Math.min(seg.endAngle, keepEnd + shift);
+      if (a1 - a0 > 0.015) {
+        const isCutStart = Math.abs(a0 - (keepStart + shift)) < 1e-4;
+        const isCutEnd = Math.abs(a1 - (keepEnd + shift)) < 1e-4;
+        out.push({
+          startAngle: a0,
+          endAngle: a1,
+          isFullRing: false,
+          isCutStart,
+          isCutEnd,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Build merged pillowed earthbag BufferGeometry for one dome + its entry vault/buttress.
+ */
+function buildDomeCoursesGeometry(dome, domeIndex, courses, porch, b, h, visibleCourseLimit, cutZ) {
   const positions = [];
   const colors = [];
   const indices = [];
 
-  // Pillowed stadium cross-section profile (10 points around the bag cross section)
-  // Coordinates in (dr, dy) relative to (rCenter, zMid)
+  // Microscopic radial/vertical offset per dome to eliminate Z-fighting in solid wall junctions
+  const eps = (domeIndex % 7) * 0.0018;
+
   const hw = b / 2;
   const hh = h / 2;
   const rEdge = hh * 0.88;
@@ -421,13 +447,13 @@ function buildDomeCoursesGeometry(dome, courses, porch, b, h, visibleCourseLimit
   const P = profile.length;
 
   const baseColor = new THREE.Color();
+  const cutCapColor = new THREE.Color(0xc59a7a); // Crisp architectural section poché tint
 
   for (const course of courses) {
-    // Subtle natural adobe earth tonal variation per course
     if (course.isFoundation) {
       baseColor.setHex(0x9e9284);
     } else {
-      const shade = ((course.index * 37) % 11) / 11; // deterministic warm variation
+      const shade = ((course.index * 37) % 11) / 11;
       const l = 0.70 + (shade - 0.5) * 0.055;
       baseColor.setHSL(0.088, 0.28, l);
     }
@@ -447,61 +473,55 @@ function buildDomeCoursesGeometry(dome, courses, porch, b, h, visibleCourseLimit
 
         for (let p = 0; p < P; p++) {
           const [dr, dy] = profile[p];
-          const r = course.rCenter + dr;
-          const x = dome.x + r * cosT;
-          const y = course.zMid + dy;
-          const z = dome.z + r * sinT;
-          positions.push(x, y, z);
-
-          // Slightly darken the horizontal crease between bags for tactile realism
+          const r = course.rCenter + dr + eps;
+          positions.push(dome.x + r * cosT, course.zMid + dy + eps * 0.5, dome.z + r * sinT);
           const groove = Math.abs(dy) > hh * 0.85 ? 0.92 : 1.0;
           colors.push(baseColor.r * groove, baseColor.g * groove, baseColor.b * groove);
         }
       }
 
-      // Connect ring quads
       for (let s = 0; s < steps; s++) {
         const row0 = baseVert + s * P;
         const row1 = baseVert + (s + 1) * P;
         for (let p = 0; p < P; p++) {
           const pn = (p + 1) % P;
-          const a = row0 + p;
-          const bIdx = row0 + pn;
-          const c = row1 + pn;
-          const d = row1 + p;
-          indices.push(a, d, c, a, c, bIdx);
+          indices.push(row0 + p, row1 + p, row1 + pn, row0 + p, row1 + pn, row0 + pn);
         }
       }
 
-      // End caps for non-full rings (clean folded earthbag ends at openings/portals)
+      // Solid end caps (with warm architectural poché tint when sliced by section cut!)
       if (!seg.isFullRing) {
-        // Start cap
-        const startCenterIdx = positions.length / 3;
-        const cos0 = Math.cos(seg.startAngle);
-        const sin0 = Math.sin(seg.startAngle);
-        positions.push(dome.x + course.rCenter * cos0, course.zMid, dome.z + course.rCenter * sin0);
-        colors.push(baseColor.r * 0.92, baseColor.g * 0.92, baseColor.b * 0.92);
-        for (let p = 0; p < P; p++) {
-          const pn = (p + 1) % P;
-          indices.push(startCenterIdx, baseVert + p, baseVert + pn);
-        }
-
-        // End cap
-        const endRow = baseVert + steps * P;
-        const endCenterIdx = positions.length / 3;
-        const cos1 = Math.cos(seg.endAngle);
-        const sin1 = Math.sin(seg.endAngle);
-        positions.push(dome.x + course.rCenter * cos1, course.zMid, dome.z + course.rCenter * sin1);
-        colors.push(baseColor.r * 0.92, baseColor.g * 0.92, baseColor.b * 0.92);
-        for (let p = 0; p < P; p++) {
-          const pn = (p + 1) % P;
-          indices.push(endCenterIdx, endRow + pn, endRow + p);
-        }
+        addRingEndCap(
+          positions,
+          colors,
+          indices,
+          profile,
+          dome.x,
+          dome.z,
+          course.rCenter + eps,
+          course.zMid + eps * 0.5,
+          seg.startAngle,
+          false,
+          seg.isCutStart ? cutCapColor : baseColor.clone().multiplyScalar(0.92)
+        );
+        addRingEndCap(
+          positions,
+          colors,
+          indices,
+          profile,
+          dome.x,
+          dome.z,
+          course.rCenter + eps,
+          course.zMid + eps * 0.5,
+          seg.endAngle,
+          true,
+          seg.isCutEnd ? cutCapColor : baseColor.clone().multiplyScalar(0.92)
+        );
       }
     }
   }
 
-  // Add arched doorway porch courses if enabled
+  // Entry Vault or Stepped Buttress Walls (skip if entirely in front of section cut)
   if (porch) {
     const dirX = Math.cos(porch.doorAngleRad);
     const dirZ = Math.sin(porch.doorAngleRad);
@@ -515,15 +535,21 @@ function buildDomeCoursesGeometry(dome, courses, porch, b, h, visibleCourseLimit
 
       const offsets = pc.type === 'ridge' ? [0] : [-pc.halfSpan, pc.halfSpan];
       for (const lat of offsets) {
+        const x0 = dome.x + dirX * porch.rStart + perpX * lat;
+        const z0 = dome.z + dirZ * porch.rStart + perpZ * lat;
+        const x1 = dome.x + dirX * (porch.rStart + pc.depth) + perpX * lat;
+        const z1 = dome.z + dirZ * (porch.rStart + pc.depth) + perpZ * lat;
+
+        if (cutZ !== null && z0 > cutZ && z1 > cutZ) continue;
         addStraightBagSegment(
           positions,
           colors,
           indices,
           profile,
-          dome.x + dirX * porch.rStart + perpX * lat,
-          dome.z + dirZ * porch.rStart + perpZ * lat,
-          dome.x + dirX * (porch.rStart + porch.depth) + perpX * lat,
-          dome.z + dirZ * (porch.rStart + porch.depth) + perpZ * lat,
+          x0,
+          z0,
+          x1,
+          z1,
           pc.zMid,
           perpX,
           perpZ,
@@ -541,6 +567,30 @@ function buildDomeCoursesGeometry(dome, courses, porch, b, h, visibleCourseLimit
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
+}
+
+function addRingEndCap(positions, colors, indices, profile, dx, dz, rCenter, yMid, angle, flip, capColor) {
+  const P = profile.length;
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  const centerIdx = positions.length / 3;
+
+  positions.push(dx + rCenter * cosA, yMid, dz + rCenter * sinA);
+  colors.push(capColor.r, capColor.g, capColor.b);
+
+  const ringStart = positions.length / 3;
+  for (let p = 0; p < P; p++) {
+    const [dr, dy] = profile[p];
+    const r = rCenter + dr;
+    positions.push(dx + r * cosA, yMid + dy, dz + r * sinA);
+    colors.push(capColor.r, capColor.g, capColor.b);
+  }
+
+  for (let p = 0; p < P; p++) {
+    const pn = (p + 1) % P;
+    if (flip) indices.push(centerIdx, ringStart + pn, ringStart + p);
+    else indices.push(centerIdx, ringStart + p, ringStart + pn);
+  }
 }
 
 function addStraightBagSegment(positions, colors, indices, profile, x0, z0, x1, z1, yMid, perpX, perpZ, color) {
@@ -567,7 +617,6 @@ function addStraightBagSegment(positions, colors, indices, profile, x0, z0, x1, 
     indices.push(a, d, c, a, c, b);
   }
 
-  // Caps
   const c0 = positions.length / 3;
   positions.push(x0, yMid, z0);
   colors.push(color.r * 0.92, color.g * 0.92, color.b * 0.92);
@@ -583,12 +632,9 @@ function addStraightBagSegment(positions, colors, indices, profile, x0, z0, x1, 
   }
 }
 
-/**
- * Build double-strand barbed wire geometry on top of each above-grade course.
- */
-function buildBarbedWireGeometry(dome, courses, b, h) {
+function buildBarbedWireGeometry(dome, courses, b, h, wireStrands = 2) {
   const pts = [];
-  const wireOffsets = [-b * 0.24, b * 0.24];
+  const wireOffsets = wireStrands === 1 ? [0] : [-b * 0.24, b * 0.24];
 
   for (const course of courses) {
     if (course.isFoundation) continue;
@@ -620,16 +666,13 @@ function buildBarbedWireGeometry(dome, courses, b, h) {
   return geo;
 }
 
-/**
- * Build a smooth architectural lime-plaster shell around the active courses.
- */
 function buildPlasterShellGeometry(dome, courses, b, h) {
   const above = courses.filter((c) => !c.isFoundation);
   if (above.length < 2) return null;
 
   const positions = [];
   const indices = [];
-  const offsetOut = 0.025; // 2.5 cm lime plaster coat
+  const offsetOut = 0.025;
 
   for (let i = 0; i < above.length; i++) {
     const c = above[i];
@@ -667,22 +710,32 @@ function buildPlasterShellGeometry(dome, courses, b, h) {
 }
 
 /**
- * Build Nader Khalili's Double-Compass drafting overlay (center compass + height compass arcs).
+ * Khalili Two-Chain Lancet Dome Compass overlay:
+ * - Red dashed arcs: Height Compass (H) anchored at outer perimeter
+ * - Dark ink solid ray: Center Compass (C) from center stake at springline to current top course!
  */
-function buildCompassOverlay(dome, b) {
+function buildCompassOverlay(dome, b, topCourse) {
   const group = new THREE.Group();
   const phi = dome.diameter;
   const r0 = phi / 2;
-  const wallH = dome.wallHeight ?? 0;
+  const springZ = dome.springlineZ ?? 0;
 
-  const lineMat = new THREE.LineDashedMaterial({
+  const heightMat = new THREE.LineDashedMaterial({
     color: 0xa85a3a,
     dashSize: 0.14,
-    gapSize: 0.1,
+    gapSize: 0.09,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.85,
     depthTest: false,
   });
+
+  const centerMat = new THREE.LineBasicMaterial({
+    color: 0x1f1d1a,
+    transparent: true,
+    opacity: 0.9,
+    depthTest: false,
+  });
+
   group.renderOrder = 10;
 
   if (dome.archType === 'pointed' || dome.archType === 'equilateral') {
@@ -691,41 +744,52 @@ function buildCompassOverlay(dome, b) {
     const anchorOffset = r0 + dPrime;
     const apexAngle = Math.acos(Math.min(1, anchorOffset / Ra));
 
-    // Left & Right Height Compass arcs in XY plane through dome center
     for (const sign of [-1, 1]) {
       const anchorX = dome.x - sign * anchorOffset;
       const pts = [];
-      const steps = 48;
-      for (let i = 0; i <= steps; i++) {
-        const ang = (i / steps) * apexAngle;
-        const x = anchorX + sign * Ra * Math.cos(ang);
-        const y = wallH + Ra * Math.sin(ang);
-        pts.push(new THREE.Vector3(x, y, dome.z));
+      for (let i = 0; i <= 48; i++) {
+        const ang = (i / 48) * apexAngle;
+        pts.push(new THREE.Vector3(anchorX + sign * Ra * Math.cos(ang), springZ + Ra * Math.sin(ang), dome.z));
       }
-      const arcGeo = new THREE.BufferGeometry().setFromPoints(pts);
-      const arcLine = new THREE.Line(arcGeo, lineMat);
+      const arcLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), heightMat);
       arcLine.computeLineDistances();
       group.add(arcLine);
 
-      // Radius line from compass anchor to apex
-      const apexY = wallH + Ra * Math.sin(apexAngle);
-      const radGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(anchorX, wallH, dome.z),
-        new THREE.Vector3(dome.x, apexY, dome.z),
-      ]);
-      const radLine = new THREE.Line(radGeo, lineMat);
-      radLine.computeLineDistances();
-      group.add(radLine);
+      // Height Compass chain straight line to current top course (on right side)
+      if (sign === 1 && topCourse) {
+        const hRay = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(anchorX, springZ, dome.z),
+            new THREE.Vector3(dome.x + topCourse.rIn, topCourse.zMid, dome.z),
+          ]),
+          heightMat
+        );
+        hRay.computeLineDistances();
+        group.add(hRay);
+      }
     }
   }
 
-  // Center vertical axis
-  const axisPts = [
-    new THREE.Vector3(dome.x, 0, dome.z),
-    new THREE.Vector3(dome.x, wallH + phi * 1.15, dome.z),
-  ];
-  const axisGeo = new THREE.BufferGeometry().setFromPoints(axisPts);
-  const axisLine = new THREE.Line(axisGeo, lineMat);
+  // Center Compass chain ray from center stake (dome.x, springZ, dome.z) to topCourse inner midline
+  if (topCourse) {
+    const cRay = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(dome.x, springZ, dome.z),
+        new THREE.Vector3(dome.x + topCourse.rIn, topCourse.zMid, dome.z),
+      ]),
+      centerMat
+    );
+    group.add(cRay);
+  }
+
+  // Springline horizontal reference & center vertical axis
+  const axisLine = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(dome.x, Math.min(0, springZ), dome.z),
+      new THREE.Vector3(dome.x, springZ + phi * 1.12, dome.z),
+    ]),
+    heightMat
+  );
   axisLine.computeLineDistances();
   group.add(axisLine);
 
