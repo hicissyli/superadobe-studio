@@ -27,6 +27,8 @@ const state = {
   selectedDomeId: 'main',
   display: {
     showCourses: true,
+    showWoodFrames: true,
+    woodFrameMode: 'formwork',
     showWire: false,
     showPlaster: false,
     showCompass: false,
@@ -468,6 +470,25 @@ function bindEvents() {
   bindLayerToggle('toggle-plaster', 'showPlaster');
   bindLayerToggle('toggle-compass', 'showCompass');
   bindLayerToggle('toggle-section', 'sectionCut');
+
+  // Khalili Wooden Door & Window Frame toggle + Formwork/Permanent mode
+  const toggleWoodEl = document.getElementById('toggle-wood');
+  toggleWoodEl.addEventListener('click', () => {
+    state.display.showWoodFrames = !state.display.showWoodFrames;
+    toggleWoodEl.classList.toggle('active', state.display.showWoodFrames);
+    document.getElementById('row-wood-mode').classList.toggle('hidden', !state.display.showWoodFrames);
+    renderAll();
+  });
+
+  document.querySelectorAll('#wood-mode-group .chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.display.woodFrameMode = btn.dataset.wmode;
+      document.querySelectorAll('#wood-mode-group .chip').forEach((b) => {
+        b.classList.toggle('active', b.dataset.wmode === state.display.woodFrameMode);
+      });
+      renderAll();
+    });
+  });
 
   // Course-by-course build slider & animation
   document.getElementById('ctrl-course-limit').addEventListener('input', (e) => {

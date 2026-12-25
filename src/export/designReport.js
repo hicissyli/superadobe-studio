@@ -93,9 +93,17 @@ export function generateMarkdownReport(clusterData, state) {
   lines.push(`- **饰面说明**：${mix.plasterPreset.note}`);
   lines.push('');
 
-  lines.push(`### 3.3 土袋与铁丝采购汇总`);
+  lines.push(`### 3.3 土袋、铁丝与门窗木模采购汇总`);
   lines.push(`- **聚丙烯连续土袋（${(B * 100).toFixed(0)} cm 宽）**：${Math.round(mix.sackLengthWithAllowance)} m → 建议采购 **${mix.sackRolls100m} 卷**（100 m/卷）`);
   lines.push(`- **四股刺铁丝（Barbed Wire）**：${Math.round(m.barbedWireM)} m → 建议采购 **${mix.wireRolls400m} 卷**（400 m/卷）`);
+  if (mix.timber) {
+    lines.push(
+      `- **门窗木框 / 拱形木模**（门 ${mix.timber.doorFrameCount} 套 · 窗 ${mix.timber.windowFrameCount} 套）：胶合板约 **${mix.timber.plywoodAreaM2.toFixed(1)} m²**（约 **${mix.timber.plywoodSheets} 张** 1.22×2.44m 标准板）+ 支撑木方/木条 **${Math.round(mix.timber.lumberMeters)} m**`
+    );
+    lines.push(
+      `  - *Khalili 施工提示（p. 65, 110）*：木模底部须垫脱模木楔并加内部横撑；拱顶上方至少砌完 4 层土袋硬化后敲出木楔脱模复循环使用，或保留作永久木门窗框。`
+    );
+  }
   lines.push('');
 
   lines.push(`## 4. Khalili 双圆规施工放样表（Appendix IV · Two-Chain Compass）`);
@@ -224,10 +232,11 @@ export function generateReportHTML(clusterData, state) {
                 <tr><td>三层抹灰砂浆方量（约 ${(mix.plasterPreset.thicknessM * 100).toFixed(1)} cm）</td><td class="mono right"><strong>${mix.plasterVolM3.toFixed(2)} m³</strong></td></tr>
                 <tr><td>胶凝材料 · ${mix.plasterPreset.binderName}</td><td class="mono right"><strong>${mix.plasterBinderKg > 0 ? `${Math.round(mix.plasterBinderKg)} kg（${mix.plasterBinderBags} 袋）` : '0 kg'}</strong></td></tr>
                 <tr><td>过筛砂 / 过筛细土</td><td class="mono right">${mix.plasterSandM3.toFixed(2)} m³</td></tr>
+                <tr><td>门窗木框/木模（${mix.timber?.doorFrameCount ?? 0}门 ${mix.timber?.windowFrameCount ?? 0}窗）</td><td class="mono right"><strong>胶合板 ${mix.timber?.plywoodSheets ?? 0} 张 · 木方 ${Math.round(mix.timber?.lumberMeters ?? 0)} m</strong></td></tr>
                 <tr><td>土袋平铺 / 夯实断面</td><td class="mono right">${(B * 100).toFixed(0)}cm → ${(b * 100).toFixed(1)}×${(h * 100).toFixed(1)}cm</td></tr>
               </tbody>
             </table>
-            <p class="mix-note">${mix.plasterPreset.note}</p>
+            <p class="mix-note">${mix.plasterPreset.note} 木模底部垫脱模木楔，拱顶以上砌满 4 层后可脱模复用或留作永久木框（Khalili p. 65, 110）。</p>
           </div>
         </div>
       </section>

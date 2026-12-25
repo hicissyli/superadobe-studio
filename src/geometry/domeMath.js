@@ -434,6 +434,122 @@ function checkOpeningSpacing(dome, b) {
 }
 
 /**
+ * Compute exact 3D opening descriptors (doors & windows) for a dome,
+ * including Khalili curved-wall radial bounds (rInTop, rOutBottom) and filtering out
+ * any openings that fall inside a neighboring dome's interior void.
+ */
+export function getDomeOpenings(dome, bag, allDomes = [], selfIdx = -1) {
+  const openings = [];
+  const doorAngleRad = ((dome.doorAngle ?? 90) * Math.PI) / 180;
+
+  const isOccludedByNeighbor = (angle, zTest, rTest) => {
+    const px = dome.x + rTest * Math.cos(angle);
+    const pz = dome.z + rTest * Math.sin(angle);
+    for (let i = 0; i < allDomes.length; i++) {
+      if (i === selfIdx) continue;
+      const other = allDomes[i];
+      const radB = getDomeRadiiAtZ(other, bag, zTest);
+      if (!radB) continue;
+      if (Math.hypot(px - other.x, pz - other.z) < radB.rIn + bag.b * 0.35) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // 1. Primary Door Opening
+  if (dome.hasDoor) {
+    const doorW = dome.doorWidth ?? 0.95;
+    const doorH = dome.doorHeight ?? 1.95;
+    const rBot = getDomeRadiiAtZ(dome, bag, 0.05);
+    const rTop = getDomeRadiiAtZ(dome, bag, Math.max(0.2, doorH - 0.05));
+    if (rBot && rTop && !isOccludedByNeighbor(doorAngleRad, doorH * 0.5, rBot.rCenter)) {
+      const formDepth = Math.max(bag.b + 0.14, rBot.rOut - rTop.rIn + 0.14);
+      openings.push({
+        kind: 'door',
+        shape: 'pointed_arch',
+        angle: doorAngleRad,
+        width: doorW,
+        height: doorH,
+        zBottom: 0,
+        zTop: doorH,
+        springFrac: 0.62,
+        rInBottom: rBot.rIn,
+        rOutBottom: rBot.rOut,
+        rInTop: rTop.rIn,
+        rOutTop: rTop.rOut,
+        formDepth,
+      });
+    }
+  }
+
+  // 2. Window Openings (Arched or Khalili Coiled Round Window)
+  const winCount = dome.windowCount ?? 0;
+  const winShape = dome.windowShape ?? 'arched';
+  for (let w = 0; w < winCount; w++) {
+    const step = (Math.PI * 2) / (winCount + 1);
+    const winAngle = doorAngleRad + step * (w + 1);
+
+    if (winShape === 'round') {
+      const winCenterZ = 1.25;
+      const winR = 0.30;
+      const zBot = winCenterZ - winR;
+      const zTop = winCenterZ + winR;
+      const rBot = getDomeRadiiAtZ(dome, bag, zBot);
+      const rMid = getDomeRadiiAtZ(dome, bag, winCenterZ);
+      const rTop = getDomeRadiiAtZ(dome, bag, zTop);
+      if (rBot && rMid && rTop && !isOccludedByNeighbor(winAngle, winCenterZ, rMid.rCenter)) {
+        const formDepth = Math.max(bag.b + 0.14, rBot.rOut - rTop.rIn + 0.16);
+        openings.push({
+          kind: 'window',
+          shape: 'round',
+          angle: winAngle,
+          width: winR * 2,
+          height: winR * 2,
+          radius: winR,
+          zBottom: zBot,
+          zTop,
+          zCenter: winCenterZ,
+          rInBottom: rBot.rIn,
+          rOutBottom: rBot.rOut,
+          rInTop: rTop.rIn,
+          rOutTop: rTop.rOut,
+          formDepth,
+        });
+      }
+    } else {
+      const zBot = 0.95;
+      const winH = 0.72;
+      const winW = 0.56;
+      const zTop = zBot + winH;
+      const rBot = getDomeRadiiAtZ(dome, bag, zBot);
+      const rMid = getDomeRadiiAtZ(dome, bag, zBot + winH * 0.5);
+      const rTop = getDomeRadiiAtZ(dome, bag, zTop);
+      if (rBot && rMid && rTop && !isOccludedByNeighbor(winAngle, zBot + winH * 0.5, rMid.rCenter)) {
+        const formDepth = Math.max(bag.b + 0.14, rBot.rOut - rTop.rIn + 0.16);
+        openings.push({
+          kind: 'window',
+          shape: 'arched',
+          angle: winAngle,
+          width: winW,
+          height: winH,
+          zBottom: zBot,
+          zTop,
+          springFrac: 0.55,
+          rInBottom: rBot.rIn,
+          rOutBottom: rBot.rOut,
+          rInTop: rTop.rIn,
+          rOutTop: rTop.rOut,
+          formDepth,
+        });
+      }
+    }
+  }
+
+  return openings;
+}
+
+/**
  * Compute full cluster geometry with watertight multi-dome intersections,
  * Khalili compass schedules, structural & opening checks, and full material mix ratios.
  */
@@ -578,12 +694,14 @@ export function computeClusterGeometry(state) {
     totalOuterPlasterArea += domeOuterArea;
     totalInnerPlasterArea += domeInnerArea;
 
+    const openings = getDomeOpenings(domeA, bag, state.domes, idxA);
     const openingCheck = checkOpeningSpacing(domeA, b);
     const structural = verifyDomeStructure(domeA, bag, clippedCourses, openingCheck);
 
     return {
       ...entry,
       courses: clippedCourses,
+      openings,
       porch,
       sackLength: domeSackLen,
       aboveSackLength: domeAboveSackLen,
@@ -628,6 +746,30 @@ export function computeClusterGeometry(state) {
   const sackLengthWithAllowance = totalSackLength * 1.08; // 8% fold/tuck allowance
   const sackRolls100m = Math.ceil(sackLengthWithAllowance / 100);
   const wireRolls400m = Math.ceil(totalWireLength / 400);
+
+  // Wooden door/window frames & reusable formwork timber (Khalili p. 51, 65, 110, 181)
+  let doorFrameCount = 0;
+  let windowFrameCount = 0;
+  let plywoodAreaM2 = 0;
+  let lumberMeters = 0;
+  for (const pd of processedDomes) {
+    for (const op of pd.openings) {
+      if (op.kind === 'door') {
+        doorFrameCount++;
+        const perim = op.height * 2 + op.width * 1.35;
+        // Two plywood arch ribs + plywood skin/slats along radial depth
+        plywoodAreaM2 += perim * op.formDepth + op.width * op.height * 0.45;
+        // Internal braces, battens, sill, and bottom removal wedges
+        lumberMeters += op.height * 3.5 + op.width * 4.5 + op.formDepth * 6;
+      } else {
+        windowFrameCount++;
+        const perim = op.shape === 'round' ? Math.PI * op.width : op.height * 2 + op.width * 1.3;
+        plywoodAreaM2 += perim * op.formDepth + op.width * op.height * 0.4;
+        lumberMeters += perim * 1.4 + op.formDepth * 6 + op.width * 2.5;
+      }
+    }
+  }
+  const plywoodSheets = plywoodAreaM2 > 0 ? Math.ceil((plywoodAreaM2 * 1.15) / 2.976) : 0; // Standard 1.22×2.44m (4×8ft) sheet
 
   // Overall cluster safety factor & notes
   let minSF = Infinity;
@@ -682,6 +824,13 @@ export function computeClusterGeometry(state) {
       sackRolls100m,
       wireRolls400m,
       wireStrandLabel,
+      timber: {
+        doorFrameCount,
+        windowFrameCount,
+        plywoodAreaM2,
+        plywoodSheets,
+        lumberMeters,
+      },
     },
     metrics: {
       maxHeight: maxClusterHeight,

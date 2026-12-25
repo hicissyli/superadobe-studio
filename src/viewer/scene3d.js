@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { buildDomeWoodFrames } from './woodFrames.js';
 
 /**
  * Minimalist architectural 3D renderer for SuperAdobe domes & clusters.
@@ -165,6 +166,8 @@ export class DomeScene3D {
       showCourses = true,
       showWire = false,
       showPlaster = false,
+      showWoodFrames = true,
+      woodFrameMode = 'formwork',
       showCompass = false,
       sectionCut = false,
       visibleCourseLimit = null,
@@ -212,7 +215,7 @@ export class DomeScene3D {
     });
 
     for (const entry of clusterData.domes) {
-      const { dome, domeIndex, courses, porch, wireStrands } = entry;
+      const { dome, domeIndex, courses, openings, porch, wireStrands } = entry;
       const isSelected = dome.id === selectedDomeId;
 
       const activeCourses = courses
@@ -270,6 +273,19 @@ export class DomeScene3D {
         const wireGeo = buildBarbedWireGeometry(dome, activeCourses, b, h, wireStrands);
         if (wireGeo) {
           this.modelGroup.add(new THREE.LineSegments(wireGeo, wireMat));
+        }
+      }
+
+      // 3.5. Khalili Wooden Door & Window Frames / Reusable Arch Formwork
+      if (showWoodFrames && openings && openings.length > 0) {
+        const maxBuiltZ = visibleCourseLimit !== null ? visibleCourseLimit * h : null;
+        const woodGroup = buildDomeWoodFrames(dome, openings, {
+          mode: woodFrameMode,
+          maxBuiltZ,
+          cutZ,
+        });
+        if (woodGroup) {
+          this.modelGroup.add(woodGroup);
         }
       }
 
