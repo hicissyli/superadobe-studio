@@ -1,11 +1,14 @@
 /**
  * Architectural presets grounded in Nader Khalili's
  * "Emergency Sandbag Shelter and Eco-Village Manual" (Cal-Earth Press, 2008).
+ * Each dome carries a bilingual `nameKey` resolved dynamically via src/i18n.js.
  */
 
 export function createDome({
   id,
   name,
+  nameKey = null,
+  nameNum = null,
   diameter = 4.2,
   archType = 'pointed',
   curvatureOffset = 0.45,
@@ -20,14 +23,16 @@ export function createDome({
   doorAngle = 90,
   doorWidth = 0.95,
   doorHeight = 1.95,
-  entryStyle = 'none', // 'none' | 'vault' | 'buttress'
+  entryStyle = 'none',
   porchDepth = 1.15,
   windowCount = 0,
-  windowShape = 'arched', // 'arched' | 'round'
+  windowShape = 'arched',
 } = {}) {
   return {
     id: id || `dome-${Math.random().toString(36).slice(2, 7)}`,
     name: name || '主穹顶',
+    nameKey,
+    nameNum,
     diameter,
     archType,
     curvatureOffset,
@@ -51,13 +56,12 @@ export function createDome({
 
 export const PRESETS = {
   single: {
-    label: '经典单穹顶',
     mode: 'single',
     bagWidthCm: 50,
     domes: () => [
       createDome({
         id: 'main',
-        name: '主穹顶',
+        nameKey: 'main',
         diameter: 4.4,
         archType: 'pointed',
         curvatureOffset: 0.45,
@@ -80,14 +84,12 @@ export const PRESETS = {
   },
 
   ecodome: {
-    label: 'Eco-Dome 生态穹顶',
     mode: 'cluster',
     bagWidthCm: 50,
-    // Khalili Model 7 (Moon Cocoon, p. 238): Clover-leaf plan with central main dome + 3 apses
     domes: () => [
       createDome({
         id: 'main',
-        name: '中央厅堂',
+        nameKey: 'centralHall',
         diameter: 4.4,
         archType: 'pointed',
         curvatureOffset: 0.45,
@@ -105,7 +107,7 @@ export const PRESETS = {
       }),
       createDome({
         id: 'apse-n',
-        name: '北侧卧龛',
+        nameKey: 'apseN',
         diameter: 2.6,
         archType: 'pointed',
         curvatureOffset: 0.35,
@@ -119,7 +121,7 @@ export const PRESETS = {
       }),
       createDome({
         id: 'apse-w',
-        name: '西侧厨龛',
+        nameKey: 'apseW',
         diameter: 2.6,
         archType: 'pointed',
         curvatureOffset: 0.35,
@@ -133,7 +135,7 @@ export const PRESETS = {
       }),
       createDome({
         id: 'apse-e',
-        name: '东侧卫龛',
+        nameKey: 'apseE',
         diameter: 2.6,
         archType: 'pointed',
         curvatureOffset: 0.35,
@@ -149,14 +151,12 @@ export const PRESETS = {
   },
 
   double_ecodome: {
-    label: '双 Eco-Dome',
     mode: 'cluster',
     bagWidthCm: 50,
-    // Khalili p. 238: Approved Double Eco-Dome residence (~70–80 m²)
     domes: () => [
       createDome({
         id: 'main-w',
-        name: '起居主穹顶',
+        nameKey: 'livingMain',
         diameter: 4.6,
         archType: 'pointed',
         curvatureOffset: 0.5,
@@ -174,7 +174,7 @@ export const PRESETS = {
       }),
       createDome({
         id: 'main-e',
-        name: '寝居副穹顶',
+        nameKey: 'sleepMain',
         diameter: 4.2,
         archType: 'pointed',
         curvatureOffset: 0.45,
@@ -189,7 +189,7 @@ export const PRESETS = {
       }),
       createDome({
         id: 'apse-w',
-        name: '西翼壁龛',
+        nameKey: 'westWingApse',
         diameter: 2.6,
         archType: 'pointed',
         curvatureOffset: 0.35,
@@ -202,7 +202,7 @@ export const PRESETS = {
       }),
       createDome({
         id: 'apse-n',
-        name: '北侧厨卫龛',
+        nameKey: 'northBathApse',
         diameter: 2.6,
         archType: 'pointed',
         curvatureOffset: 0.35,
@@ -215,7 +215,7 @@ export const PRESETS = {
       }),
       createDome({
         id: 'apse-e',
-        name: '东翼书房龛',
+        nameKey: 'eastStudyApse',
         diameter: 2.6,
         archType: 'pointed',
         curvatureOffset: 0.35,
@@ -230,14 +230,12 @@ export const PRESETS = {
   },
 
   honeycomb: {
-    label: '七圆蜂巢',
     mode: 'cluster',
     bagWidthCm: 50,
-    // Khalili p. 89 & 92: "Natural clustering of the honeycomb in sevens"
     domes: () => {
       const center = createDome({
         id: 'hub',
-        name: '蜂巢中庭',
+        nameKey: 'honeyHub',
         diameter: 4.2,
         archType: 'pointed',
         curvatureOffset: 0.45,
@@ -249,8 +247,8 @@ export const PRESETS = {
         windowCount: 0,
       });
       const petals = [];
-      const R = 2.95; // 6 surrounding units cleanly interlocking at 60° intervals
-      const names = ['入口穹顶', '东南室', '东北室', '北静室', '西北室', '西南室'];
+      const R = 2.95;
+      const keys = ['petal1', 'petal2', 'petal3', 'petal4', 'petal5', 'petal6'];
       for (let i = 0; i < 6; i++) {
         const deg = 90 - i * 60;
         const rad = (deg * Math.PI) / 180;
@@ -258,7 +256,7 @@ export const PRESETS = {
         petals.push(
           createDome({
             id: `petal-${i + 1}`,
-            name: names[i],
+            nameKey: keys[i],
             diameter: isEntry ? 2.8 : 2.6,
             archType: 'pointed',
             curvatureOffset: 0.35,
@@ -282,14 +280,12 @@ export const PRESETS = {
   },
 
   seashell: {
-    label: '海螺渐变',
     mode: 'cluster',
     bagWidthCm: 45,
-    // Khalili Model 10 (Seashell Dome, p. 179): Organic graduated coiled chambers + round windows
     domes: () => [
       createDome({
         id: 'shell-1',
-        name: '主螺室',
+        nameKey: 'shell1',
         diameter: 4.4,
         archType: 'pointed',
         curvatureOffset: 0.45,
@@ -308,7 +304,7 @@ export const PRESETS = {
       }),
       createDome({
         id: 'shell-2',
-        name: '次螺室',
+        nameKey: 'shell2',
         diameter: 3.3,
         archType: 'pointed',
         curvatureOffset: 0.38,
@@ -322,7 +318,7 @@ export const PRESETS = {
       }),
       createDome({
         id: 'shell-3',
-        name: '卧龛螺室',
+        nameKey: 'shell3',
         diameter: 2.4,
         archType: 'pointed',
         curvatureOffset: 0.32,
@@ -335,7 +331,7 @@ export const PRESETS = {
       }),
       createDome({
         id: 'shell-4',
-        name: '尾端小龛',
+        nameKey: 'shell4',
         diameter: 1.8,
         archType: 'pointed',
         curvatureOffset: 0.28,

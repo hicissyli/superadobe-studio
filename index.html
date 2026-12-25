@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SUPERADOBE STUDIO — 极简土袋穹顶参数化生成器</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 26 C6 13 11 6 16 4 C21 6 26 13 26 26 Z' fill='none' stroke='%23A85A3A' stroke-width='2.5'/%3E%3Cline x1='4' y1='26' x2='28' y2='26' stroke='%231F1D1A' stroke-width='2'/%3E%3C/svg%3E" />
-  <meta name="description" content="极简建筑风 SuperAdobe 土袋穹顶与多穹顶组合 3D 参数化设计工具，支持 Khalili 双圆规放样、用料配比报告与建筑剖面图纸导出。" />
+  <meta name="description" content="Minimalist architectural 3D parametric generator for SuperAdobe & Earthbag domes and multi-dome clusters, with Khalili compass schedules, material mix reports, and section blueprints." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -19,43 +19,49 @@
         <h1>SUPERADOBE <span class="brand-sub">STUDIO</span></h1>
       </div>
 
-      <nav class="topbar-center" aria-label="设计模式">
+      <nav class="topbar-center" aria-label="Mode">
         <div class="segmented" id="mode-switch">
-          <button type="button" class="seg-btn active" data-mode="single">单穹顶</button>
-          <button type="button" class="seg-btn" data-mode="cluster">多穹顶组合</button>
+          <button type="button" class="seg-btn active" data-mode="single" data-i18n="modeSingle">单穹顶</button>
+          <button type="button" class="seg-btn" data-mode="cluster" data-i18n="modeCluster">多穹顶组合</button>
         </div>
 
         <div class="preset-bar hidden" id="cluster-presets">
-          <button type="button" class="preset-pill active" data-preset="ecodome">Eco-Dome</button>
-          <button type="button" class="preset-pill" data-preset="double_ecodome">双 Eco-Dome</button>
-          <button type="button" class="preset-pill" data-preset="honeycomb">七圆蜂巢</button>
-          <button type="button" class="preset-pill" data-preset="seashell">海螺渐变</button>
+          <button type="button" class="preset-pill active" data-preset="ecodome" data-i18n="presetEcodome">Eco-Dome</button>
+          <button type="button" class="preset-pill" data-preset="double_ecodome" data-i18n="presetDoubleEcodome">双 Eco-Dome</button>
+          <button type="button" class="preset-pill" data-preset="honeycomb" data-i18n="presetHoneycomb">七圆蜂巢</button>
+          <button type="button" class="preset-pill" data-preset="seashell" data-i18n="presetSeashell">海螺渐变</button>
         </div>
       </nav>
 
       <div class="topbar-actions">
         <div class="segmented segmented-sm" id="camera-presets">
-          <button type="button" class="seg-btn active" data-view="3d">3D</button>
-          <button type="button" class="seg-btn" data-view="plan">平面</button>
-          <button type="button" class="seg-btn" data-view="elev">立面</button>
-          <button type="button" class="seg-btn" data-view="section">剖面</button>
+          <button type="button" class="seg-btn active" data-view="3d" data-i18n="view3d">3D</button>
+          <button type="button" class="seg-btn" data-view="plan" data-i18n="viewPlan">平面</button>
+          <button type="button" class="seg-btn" data-view="elev" data-i18n="viewElev">立面</button>
+          <button type="button" class="seg-btn" data-view="section" data-i18n="viewSection">剖面</button>
         </div>
-        <button type="button" class="btn-outline" id="btn-open-report-top">用料报告</button>
-        <button type="button" class="btn-primary" id="btn-export-top">导出剖面图</button>
+
+        <div class="segmented segmented-sm" id="lang-switch" aria-label="Language">
+          <button type="button" class="seg-btn active" data-lang="zh">中</button>
+          <button type="button" class="seg-btn" data-lang="en">EN</button>
+        </div>
+
+        <button type="button" class="btn-outline" id="btn-open-report-top" data-i18n="btnReportTop">用料报告</button>
+        <button type="button" class="btn-primary" id="btn-export-top" data-i18n="btnExportTop">导出剖面图</button>
       </div>
     </header>
 
     <!-- Main 3-Column Studio Workspace -->
     <main class="workspace">
       <!-- Left Parameter Sidebar -->
-      <aside class="panel panel-left" aria-label="设计参数">
+      <aside class="panel panel-left" aria-label="Parameters">
         <!-- Cluster Structure List (visible in Cluster mode) -->
         <section class="control-section hidden" id="cluster-section">
           <div class="section-head">
-            <h2>穹顶组合</h2>
+            <h2 data-i18n="secCluster">穹顶组合</h2>
             <div class="inline-actions">
-              <button type="button" class="btn-ghost" id="btn-add-dome">+ 穹顶</button>
-              <button type="button" class="btn-ghost" id="btn-add-apse">+ 壁龛</button>
+              <button type="button" class="btn-ghost" id="btn-add-dome" data-i18n="btnAddDome">+ 穹顶</button>
+              <button type="button" class="btn-ghost" id="btn-add-apse" data-i18n="btnAddApse">+ 壁龛</button>
             </div>
           </div>
           <div class="dome-list" id="dome-list"></div>
@@ -63,14 +69,14 @@
           <div class="pos-grid" id="pos-controls">
             <div class="field-row">
               <div class="field-label">
-                <span>位置 X</span>
+                <span data-i18n="lblPosX">位置 X</span>
                 <output id="val-pos-x">0.00 m</output>
               </div>
               <input type="range" id="ctrl-pos-x" min="-6" max="6" step="0.05" value="0" />
             </div>
             <div class="field-row">
               <div class="field-label">
-                <span>位置 Z</span>
+                <span data-i18n="lblPosZ">位置 Z</span>
                 <output id="val-pos-z">0.00 m</output>
               </div>
               <input type="range" id="ctrl-pos-z" min="-6" max="6" step="0.05" value="0" />
@@ -81,23 +87,23 @@
         <!-- Form & Geometry -->
         <section class="control-section">
           <div class="section-head">
-            <h2>形态与几何</h2>
+            <h2 data-i18n="secGeometry">形态与几何</h2>
             <span class="active-dome-tag" id="active-dome-tag">主穹顶</span>
           </div>
 
           <div class="field-row">
-            <div class="field-label"><span>拱形曲线</span></div>
+            <div class="field-label"><span data-i18n="lblArchType">拱形曲线</span></div>
             <div class="arch-grid" id="arch-type-group">
-              <button type="button" class="chip active" data-arch="pointed">尖拱</button>
-              <button type="button" class="chip" data-arch="equilateral">等边尖拱</button>
-              <button type="button" class="chip" data-arch="parabolic">抛物线</button>
-              <button type="button" class="chip" data-arch="elliptic">椭圆拱</button>
+              <button type="button" class="chip active" data-arch="pointed" data-i18n="archPointed">尖拱</button>
+              <button type="button" class="chip" data-arch="equilateral" data-i18n="archEquilateral">等边尖拱</button>
+              <button type="button" class="chip" data-arch="parabolic" data-i18n="archParabolic">抛物线</button>
+              <button type="button" class="chip" data-arch="elliptic" data-i18n="archElliptic">椭圆拱</button>
             </div>
           </div>
 
           <div class="field-row">
             <div class="field-label">
-              <span>室内直径 Ø</span>
+              <span data-i18n="lblDiameter">室内直径 Ø</span>
               <output id="val-diameter">4.40 m</output>
             </div>
             <input type="range" id="ctrl-diameter" min="1.8" max="7.5" step="0.1" value="4.4" />
@@ -105,7 +111,7 @@
 
           <div class="field-row" id="row-curvature">
             <div class="field-label">
-              <span>尖拱曲率偏移 d′</span>
+              <span data-i18n="lblCurvature">尖拱曲率偏移 d′</span>
               <output id="val-curvature">0.45 m</output>
             </div>
             <input type="range" id="ctrl-curvature" min="0" max="1.6" step="0.05" value="0.45" />
@@ -113,7 +119,7 @@
 
           <div class="field-row hidden" id="row-height-ratio">
             <div class="field-label">
-              <span>穹顶高跨比 H/Ø</span>
+              <span data-i18n="lblHeightRatio">穹顶高跨比 H/Ø</span>
               <output id="val-height-ratio">0.95</output>
             </div>
             <input type="range" id="ctrl-height-ratio" min="0.6" max="1.35" step="0.05" value="0.95" />
@@ -121,7 +127,7 @@
 
           <div class="field-row">
             <div class="field-label">
-              <span>起拱线标高 Springline</span>
+              <span data-i18n="lblSpringline">起拱线标高 Springline</span>
               <output id="val-springline">±0.00 m</output>
             </div>
             <input type="range" id="ctrl-springline" min="-0.6" max="2.0" step="0.1" value="0" />
@@ -129,7 +135,7 @@
 
           <div class="toggle-row">
             <label class="switch-label" for="ctrl-closed-top">
-              <span>顶部封闭（螺旋封顶）</span>
+              <span data-i18n="lblClosedTop">顶部封闭（螺旋封顶）</span>
               <input type="checkbox" id="ctrl-closed-top" />
               <span class="switch-track"></span>
             </label>
@@ -137,7 +143,7 @@
 
           <div class="field-row" id="row-oculus">
             <div class="field-label">
-              <span>天窗半径</span>
+              <span data-i18n="lblOculus">天窗半径</span>
               <output id="val-oculus">0.35 m</output>
             </div>
             <input type="range" id="ctrl-oculus" min="0.15" max="0.95" step="0.05" value="0.35" />
@@ -147,13 +153,13 @@
         <!-- Earthbag & Openings -->
         <section class="control-section">
           <div class="section-head">
-            <h2>土袋与开口</h2>
+            <h2 data-i18n="secOpenings">土袋与开口</h2>
             <span class="mono-hint" id="bag-compacted-hint">35.5 × 14.5 cm</span>
           </div>
 
           <div class="field-row">
             <div class="field-label">
-              <span>土袋平铺宽 B</span>
+              <span data-i18n="lblBagWidth">土袋平铺宽 B</span>
               <output id="val-bag-width">50 cm</output>
             </div>
             <input type="range" id="ctrl-bag-width" min="35" max="65" step="5" value="50" />
@@ -161,7 +167,7 @@
 
           <div class="field-row">
             <div class="field-label">
-              <span>基础埋深层数</span>
+              <span data-i18n="lblFoundation">基础埋深层数</span>
               <output id="val-foundation">3 层</output>
             </div>
             <input type="range" id="ctrl-foundation" min="1" max="6" step="1" value="3" />
@@ -169,7 +175,7 @@
 
           <div class="toggle-row">
             <label class="switch-label" for="ctrl-has-door">
-              <span>开启门洞</span>
+              <span data-i18n="lblHasDoor">开启门洞</span>
               <input type="checkbox" id="ctrl-has-door" checked />
               <span class="switch-track"></span>
             </label>
@@ -178,33 +184,33 @@
           <div id="door-subcontrols">
             <div class="field-row">
               <div class="field-label">
-                <span>门洞宽 / 朝向</span>
+                <span data-i18n="lblDoorMeta">门洞宽 / 朝向</span>
                 <output id="val-door-meta">0.95 m · 90°</output>
               </div>
               <div class="dual-sliders">
-                <input type="range" id="ctrl-door-width" min="0.65" max="1.4" step="0.05" value="0.95" title="门洞宽度" />
-                <input type="range" id="ctrl-door-angle" min="0" max="355" step="5" value="90" title="门洞朝向" />
+                <input type="range" id="ctrl-door-width" min="0.65" max="1.4" step="0.05" value="0.95" />
+                <input type="range" id="ctrl-door-angle" min="0" max="355" step="5" value="90" />
               </div>
             </div>
             <div class="field-row">
-              <div class="field-label"><span>入口构造</span></div>
+              <div class="field-label"><span data-i18n="lblEntryStyle">入口构造</span></div>
               <div class="tri-grid" id="entry-style-group">
-                <button type="button" class="chip" data-entry="none">无门廊</button>
-                <button type="button" class="chip active" data-entry="vault">拱形门廊</button>
-                <button type="button" class="chip" data-entry="buttress">阶梯扶壁</button>
+                <button type="button" class="chip" data-entry="none" data-i18n="entryNone">无门廊</button>
+                <button type="button" class="chip active" data-entry="vault" data-i18n="entryVault">拱形门廊</button>
+                <button type="button" class="chip" data-entry="buttress" data-i18n="entryButtress">阶梯扶壁</button>
               </div>
             </div>
           </div>
 
           <div class="field-row">
             <div class="field-label">
-              <span>窗洞数量与形态</span>
+              <span data-i18n="lblWindows">窗洞数量与形态</span>
               <output id="val-windows">2 个</output>
             </div>
             <input type="range" id="ctrl-windows" min="0" max="4" step="1" value="2" />
             <div class="arch-grid" id="window-shape-group" style="margin-top: 7px;">
-              <button type="button" class="chip active" data-wshape="arched">尖拱窗</button>
-              <button type="button" class="chip" data-wshape="round">圆形窗</button>
+              <button type="button" class="chip active" data-wshape="arched" data-i18n="winArched">尖拱窗</button>
+              <button type="button" class="chip" data-wshape="round" data-i18n="winRound">圆形窗</button>
             </div>
           </div>
         </section>
@@ -212,33 +218,33 @@
         <!-- Material Mix Ratio -->
         <section class="control-section">
           <div class="section-head">
-            <h2>用料配比</h2>
+            <h2 data-i18n="secMix">用料配比</h2>
             <span class="mono-hint" id="mix-ratio-hint">90:10</span>
           </div>
 
           <div class="field-row">
-            <div class="field-label"><span>土体稳定方案</span></div>
+            <div class="field-label"><span data-i18n="lblMixScheme">土体稳定方案</span></div>
             <div class="tri-grid" id="mix-preset-group">
-              <button type="button" class="chip active" data-mix="cement_sandy">沙土+水泥</button>
-              <button type="button" class="chip" data-mix="lime_clay">黏土+石灰</button>
-              <button type="button" class="chip" data-mix="raw_earth">纯原土</button>
+              <button type="button" class="chip active" data-mix="cement_sandy" data-i18n="mixCementSandy">沙土+水泥</button>
+              <button type="button" class="chip" data-mix="lime_clay" data-i18n="mixLimeClay">黏土+石灰</button>
+              <button type="button" class="chip" data-mix="raw_earth" data-i18n="mixRawEarth">纯原土</button>
             </div>
           </div>
 
           <div class="field-row" id="row-stabilizer-pct">
             <div class="field-label">
-              <span>稳定剂比例（按体积）</span>
+              <span data-i18n="lblStabPct">稳定剂比例（按体积）</span>
               <output id="val-stab-pct">10%</output>
             </div>
             <input type="range" id="ctrl-stab-pct" min="4" max="12" step="1" value="10" />
           </div>
 
           <div class="field-row">
-            <div class="field-label"><span>内外抹灰体系</span></div>
+            <div class="field-label"><span data-i18n="lblPlasterScheme">内外抹灰体系</span></div>
             <div class="tri-grid" id="plaster-preset-group">
-              <button type="button" class="chip active" data-plaster="lime">石灰 1:3</button>
-              <button type="button" class="chip" data-plaster="stabilized_earth">稳定土 1:10</button>
-              <button type="button" class="chip" data-plaster="none">暂不抹灰</button>
+              <button type="button" class="chip active" data-plaster="lime" data-i18n="plasterLime">石灰 1:3</button>
+              <button type="button" class="chip" data-plaster="stabilized_earth" data-i18n="plasterStabEarth">稳定土 1:10</button>
+              <button type="button" class="chip" data-plaster="none" data-i18n="plasterNone">暂不抹灰</button>
             </div>
           </div>
         </section>
@@ -246,32 +252,32 @@
         <!-- Display & Course Stepper -->
         <section class="control-section">
           <div class="section-head">
-            <h2>视图显示</h2>
+            <h2 data-i18n="secDisplay">视图显示</h2>
           </div>
 
           <div class="layer-pills">
-            <button type="button" class="pill active" id="toggle-courses">土袋层</button>
-            <button type="button" class="pill active" id="toggle-wood">门窗木框</button>
-            <button type="button" class="pill" id="toggle-wire">铁丝网</button>
-            <button type="button" class="pill" id="toggle-plaster">抹灰壳</button>
-            <button type="button" class="pill" id="toggle-compass">双圆规</button>
-            <button type="button" class="pill" id="toggle-section">3D剖切</button>
+            <button type="button" class="pill active" id="toggle-courses" data-i18n="pillCourses">土袋层</button>
+            <button type="button" class="pill active" id="toggle-wood" data-i18n="pillWood">门窗木框</button>
+            <button type="button" class="pill" id="toggle-wire" data-i18n="pillWire">铁丝网</button>
+            <button type="button" class="pill" id="toggle-plaster" data-i18n="pillPlaster">抹灰壳</button>
+            <button type="button" class="pill" id="toggle-compass" data-i18n="pillCompass">双圆规</button>
+            <button type="button" class="pill" id="toggle-section" data-i18n="pillSection">3D剖切</button>
           </div>
 
           <div class="field-row" id="row-wood-mode" style="margin-top: 10px;">
-            <div class="field-label"><span>木框构造样式 (Khalili)</span></div>
+            <div class="field-label"><span data-i18n="lblWoodMode">木框构造样式 (Khalili)</span></div>
             <div class="arch-grid" id="wood-mode-group">
-              <button type="button" class="chip active" data-wmode="frame">成品木门窗框</button>
-              <button type="button" class="chip" data-wmode="formwork">施工木模 (带楔撑)</button>
+              <button type="button" class="chip active" data-wmode="frame" data-i18n="woodFrame">成品木门窗框</button>
+              <button type="button" class="chip" data-wmode="formwork" data-i18n="woodFormwork">施工木模 (带楔撑)</button>
             </div>
           </div>
 
           <div class="field-row" style="margin-top: 12px;">
             <div class="field-label">
-              <span>逐层建造预览</span>
+              <span data-i18n="lblCourseStepper">逐层建造预览</span>
               <div class="stepper-meta">
                 <output id="val-course-limit">全部</output>
-                <button type="button" class="btn-icon" id="btn-play-build" title="播放逐层建造动画">▶</button>
+                <button type="button" class="btn-icon" id="btn-play-build" title="Play">▶</button>
               </div>
             </div>
             <input type="range" id="ctrl-course-limit" min="1" max="30" step="1" value="30" />
@@ -280,14 +286,14 @@
       </aside>
 
       <!-- Center 3D Architectural Viewport -->
-      <section class="viewport-wrap" aria-label="3D 模型视图">
+      <section class="viewport-wrap" aria-label="3D Viewport">
         <div id="canvas-3d" class="canvas-3d"></div>
 
-        <!-- Khalili Two-Chain Compass Live HUD (shown when Compass or Stepper active) -->
+        <!-- Khalili Two-Chain Compass Live HUD -->
         <div class="compass-hud hidden" id="compass-hud">
-          <div class="compass-hud-title">KHALILI 双圆规放样</div>
+          <div class="compass-hud-title" data-i18n="hudTitle">KHALILI 双圆规放样</div>
           <div class="compass-hud-row">
-            <span>高度圆规 H</span>
+            <span data-i18n="hudHeightCompass">高度圆规 H</span>
             <strong id="hud-h-len">4.85 m</strong>
           </div>
           <div class="compass-hud-row">
@@ -297,44 +303,44 @@
         </div>
 
         <div class="viewport-caption">
-          <span>拖拽旋转 · 滚轮缩放 · 点击穹顶选中</span>
+          <span data-i18n="viewportCaption">拖拽旋转 · 滚轮缩放 · 点击穹顶选中</span>
         </div>
       </section>
 
       <!-- Right Minimal Core Metrics & Section Drawing Panel -->
-      <aside class="panel panel-right" aria-label="核心参数与剖面图">
+      <aside class="panel panel-right" aria-label="Metrics & Section">
         <section class="metrics-section">
           <div class="section-head">
-            <h2>核心参数</h2>
+            <h2 data-i18n="secMetrics">核心参数</h2>
             <span class="sf-badge stable" id="sf-badge">SF 1.37</span>
           </div>
 
           <dl class="metrics-grid">
             <div class="metric-item">
-              <dt>总高度</dt>
+              <dt data-i18n="mHeight">总高度</dt>
               <dd id="m-height">3.77 <span>m</span></dd>
             </div>
             <div class="metric-item">
-              <dt>室内面积</dt>
+              <dt data-i18n="mArea">室内面积</dt>
               <dd id="m-area">15.2 <span>m²</span></dd>
             </div>
             <div class="metric-item">
-              <dt>土袋层数</dt>
+              <dt data-i18n="mCourses">土袋层数</dt>
               <dd id="m-courses">26 <span>层</span></dd>
               <small id="m-courses-sub">含基础 +3 层</small>
             </div>
             <div class="metric-item">
-              <dt>土袋总长</dt>
+              <dt data-i18n="mSack">土袋总长</dt>
               <dd id="m-sack">359 <span>m</span></dd>
-              <small id="m-sack-sub">约 4 卷 (100m)</small>
+              <small id="m-sack-sub">含余量约 4 卷</small>
             </div>
             <div class="metric-item">
-              <dt>土方与配比</dt>
+              <dt data-i18n="mFill">土方与配比</dt>
               <dd id="m-fill">16.9 <span>m³</span></dd>
               <small id="m-fill-sub">水泥 10% · 64 袋</small>
             </div>
             <div class="metric-item">
-              <dt>铁丝估算</dt>
+              <dt data-i18n="mWire">铁丝估算</dt>
               <dd id="m-wire">692 <span>m</span></dd>
               <small id="m-wire-sub">层间双道 (Ø&gt;3m)</small>
             </div>
@@ -345,29 +351,29 @@
 
         <section class="section-preview-wrap">
           <div class="section-head">
-            <h2>剖面图纸 A–A</h2>
-            <span class="mono-hint">实时剖切</span>
+            <h2 data-i18n="secSectionPreview">剖面图纸 A–A</h2>
+            <span class="mono-hint" data-i18n="hintLiveCut">实时剖切</span>
           </div>
           <div class="section-svg-box" id="section-preview"></div>
           <div class="export-actions">
-            <button type="button" class="btn-outline" id="btn-export-svg">导出 SVG</button>
-            <button type="button" class="btn-primary" id="btn-export-png">导出 PNG</button>
+            <button type="button" class="btn-outline" id="btn-export-svg" data-i18n="btnExportSvg">导出 SVG</button>
+            <button type="button" class="btn-primary" id="btn-export-png" data-i18n="btnExportPng">导出 PNG</button>
           </div>
-          <button type="button" class="btn-report-full" id="btn-open-report">查看完整用料配比与放样报告 →</button>
+          <button type="button" class="btn-report-full" id="btn-open-report" data-i18n="btnOpenReportFull">查看完整用料配比与放样报告 →</button>
         </section>
       </aside>
     </main>
   </div>
 
   <!-- Minimalist Architectural Report Modal -->
-  <div class="modal-backdrop hidden" id="report-modal" role="dialog" aria-modal="true" aria-label="设计与用料配比报告">
+  <div class="modal-backdrop hidden" id="report-modal" role="dialog" aria-modal="true">
     <div class="modal-sheet">
       <div class="modal-toolbar">
-        <span class="modal-title">设计与用料配比报告</span>
+        <span class="modal-title" data-i18n="modalTitle">设计与用料配比报告</span>
         <div class="modal-actions">
-          <button type="button" class="btn-outline" id="btn-dl-report-md">下载 Markdown</button>
-          <button type="button" class="btn-primary" id="btn-print-report">打印 / 存为 PDF</button>
-          <button type="button" class="btn-close" id="btn-close-report" aria-label="关闭">×</button>
+          <button type="button" class="btn-outline" id="btn-dl-report-md" data-i18n="btnDlMd">下载 Markdown</button>
+          <button type="button" class="btn-primary" id="btn-print-report" data-i18n="btnPrintPdf">打印 / 存为 PDF</button>
+          <button type="button" class="btn-close" id="btn-close-report" aria-label="Close">×</button>
         </div>
       </div>
       <div class="modal-body" id="report-modal-body"></div>

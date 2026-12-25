@@ -1,10 +1,9 @@
 /**
- * Architectural 2D Section Drawing & Floor Plan SVG/PNG Exporter.
- * Includes Khalili Two-Chain Compass annotations, Springline datum,
- * Key Plan, and Core Material Mix Summary.
+ * Architectural 2D Section Drawing & Floor Plan SVG/PNG Exporter (Bilingual ZH / EN).
  */
 
 import { getDomeRadiiAtZ } from '../geometry/domeMath.js';
+import { getT } from '../i18n.js';
 
 function computeSectionCuts(clusterData, cutZ) {
   const { h } = clusterData.bag;
@@ -79,9 +78,6 @@ function computeSectionCuts(clusterData, cutZ) {
   return { wallRects, minX, maxX, minY, maxY };
 }
 
-/**
- * Compact live section preview SVG for the right sidebar.
- */
 export function generatePreviewSectionSVG(clusterData, selectedDomeId) {
   const active = clusterData.domes.find((d) => d.dome.id === selectedDomeId) || clusterData.domes[0];
   const cutZ = active ? active.dome.z : 0;
@@ -148,10 +144,9 @@ export function generatePreviewSectionSVG(clusterData, selectedDomeId) {
 </svg>`.trim();
 }
 
-/**
- * Publication-grade A3 architectural Section + Key Plan + Khalili Compass & Mix Ratio SVG Sheet.
- */
-export function generateArchitecturalSheetSVG(clusterData, selectedDomeId) {
+export function generateArchitecturalSheetSVG(clusterData, selectedDomeId, lang = 'zh') {
+  const t = getT(lang);
+  const sv = t.svg;
   const active = clusterData.domes.find((d) => d.dome.id === selectedDomeId) || clusterData.domes[0];
   const cutZ = active ? active.dome.z : 0;
   const { wallRects, minX, maxX, minY, maxY } = computeSectionCuts(clusterData, cutZ);
@@ -187,7 +182,6 @@ export function generateArchitecturalSheetSVG(clusterData, selectedDomeId) {
     courseSvg += `<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" rx="${Math.min(5, sh * 0.35).toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="1.15"/>\n`;
   }
 
-  // Khalili Double-Compass construction arcs + Springline line
   let compassSvg = '';
   let compassNote = 'PARABOLIC / ELLIPTIC COORDINATE PROFILE';
   if (active) {
@@ -220,7 +214,6 @@ export function generateArchitecturalSheetSVG(clusterData, selectedDomeId) {
     }
   }
 
-  // Key Plan
   const planX = 980;
   const planY = 96;
   const planW = 356;
@@ -262,10 +255,11 @@ export function generateArchitecturalSheetSVG(clusterData, selectedDomeId) {
 
   const cutLineY = toPZ(cutZ);
   const dateStr = new Date().toISOString().slice(0, 10);
+  const stabShort = mix.preset.stabilizerType === 'lime' ? t.stabShortLime : t.stabShortCement;
   const stabSummary =
     mix.stabilizerPct > 0
-      ? `${mix.stabilizerPct}% ${mix.preset.stabilizerType === 'lime' ? 'Lime' : 'Cement'} (${mix.stabilizerBags} bags)`
-      : '0% Raw Earth';
+      ? `${mix.stabilizerPct}% ${stabShort} (${mix.stabilizerBags} ${sv.bagsSuffix})`
+      : sv.rawEarth;
 
   return `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
@@ -279,7 +273,7 @@ export function generateArchitecturalSheetSVG(clusterData, selectedDomeId) {
   <rect x="28" y="28" width="${W - 56}" height="${H - 56}" fill="none" stroke="#231F1B" stroke-width="1.5"/>
 
   <line x1="28" y1="74" x2="${W - 28}" y2="74" stroke="#D8D0C4" stroke-width="1"/>
-  <text x="52" y="57" font-family="Inter, -apple-system, sans-serif" font-size="16" font-weight="600" letter-spacing="2.5" fill="#1F1D1A">SUPERADOBE STUDIO — ARCHITECTURAL SECTION A–A</text>
+  <text x="52" y="57" font-family="Inter, Noto Sans SC, -apple-system, sans-serif" font-size="16" font-weight="600" letter-spacing="2" fill="#1F1D1A">${sv.title}</text>
   <text x="${W - 52}" y="57" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#766E63">UNIT: METERS · ${dateStr}</text>
 
   <rect x="${secLeft}" y="${secTop}" width="${secW}" height="${secH}" fill="#F8F5F0" stroke="#DDD6CA" stroke-width="1"/>
@@ -309,7 +303,6 @@ export function generateArchitecturalSheetSVG(clusterData, selectedDomeId) {
   <text x="${secLeft + 18}" y="${secTop + 46}" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#766E63">BAG ${(B * 100).toFixed(0)}cm FLAT → ${(b * 100).toFixed(1)}×${(h * 100).toFixed(1)}cm COMPACTED</text>
   <text x="${secLeft + 18}" y="${secTop + 63}" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#A85A3A">${compassNote}</text>
 
-  <!-- Key Floor Plan -->
   <rect x="${planX}" y="${planY}" width="${planW}" height="${planH}" fill="#F8F5F0" stroke="#DDD6CA" stroke-width="1"/>
   <text x="${planX + 16}" y="${planY + 26}" font-family="Inter, sans-serif" font-size="12" font-weight="600" letter-spacing="1.5" fill="#1F1D1A">KEY PLAN</text>
   ${planRings}
@@ -317,32 +310,31 @@ export function generateArchitecturalSheetSVG(clusterData, selectedDomeId) {
   <text x="${planX + 24}" y="${(cutLineY - 6).toFixed(1)}" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#A85A3A">A</text>
   <text x="${planX + planW - 32}" y="${(cutLineY - 6).toFixed(1)}" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#A85A3A">A</text>
 
-  <!-- Architectural Specification & Material Mix Summary -->
   <g transform="translate(${planX}, ${planY + planH + 22})">
     <rect x="0" y="0" width="${planW}" height="408" fill="#FCFBF8" stroke="#231F1B" stroke-width="1.2"/>
     <line x1="0" y1="40" x2="${planW}" y2="40" stroke="#D8D0C4" stroke-width="1"/>
-    <text x="18" y="26" font-family="Inter, sans-serif" font-size="12" font-weight="600" letter-spacing="1.8" fill="#1F1D1A">SPECIFICATION &amp; MIX SUMMARY</text>
+    <text x="18" y="26" font-family="Inter, Noto Sans SC, sans-serif" font-size="12" font-weight="600" letter-spacing="1.4" fill="#1F1D1A">${sv.specTitle}</text>
 
-    <g font-family="Inter, sans-serif" font-size="11.5" fill="#766E63">
-      <text x="18" y="72">总高度 Max Height</text>
-      <text x="18" y="106">室内面积 Interior Area</text>
-      <text x="18" y="140">土袋层数 Courses</text>
-      <text x="18" y="174">土袋总长 Sack (+8%)</text>
-      <text x="18" y="208">土方估算 Fill (Comp/Loose)</text>
-      <text x="18" y="242">配比稳定剂 Mix Ratio</text>
-      <text x="18" y="276">刺铁丝 Barbed Wire</text>
-      <text x="18" y="310">内外抹灰面积 Plaster Area</text>
-      <text x="18" y="344">结构安全系数 Safety Factor</text>
+    <g font-family="Inter, Noto Sans SC, sans-serif" font-size="11.5" fill="#766E63">
+      <text x="18" y="72">${sv.rowHeight}</text>
+      <text x="18" y="106">${sv.rowArea}</text>
+      <text x="18" y="140">${sv.rowCourses}</text>
+      <text x="18" y="174">${sv.rowSack}</text>
+      <text x="18" y="208">${sv.rowFill}</text>
+      <text x="18" y="242">${sv.rowMix}</text>
+      <text x="18" y="276">${sv.rowWire}</text>
+      <text x="18" y="310">${sv.rowPlaster}</text>
+      <text x="18" y="344">${sv.rowSf}</text>
     </g>
 
     <g font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#1F1D1A" text-anchor="end">
       <text x="${planW - 18}" y="72">${m.maxHeight.toFixed(2)} m</text>
       <text x="${planW - 18}" y="106">${m.interiorArea.toFixed(1)} m²</text>
-      <text x="${planW - 18}" y="140">${m.maxAboveCourses} (+${m.foundationRows} fnd)</text>
-      <text x="${planW - 18}" y="174">${Math.round(m.totalSackLength)} m (${mix.sackRolls100m} rolls)</text>
+      <text x="${planW - 18}" y="140">${m.maxAboveCourses} (+${m.foundationRows} ${sv.fndSuffix})</text>
+      <text x="${planW - 18}" y="174">${Math.round(m.totalSackLength)} m (${mix.sackRolls100m} ${sv.rollsSuffix})</text>
       <text x="${planW - 18}" y="208">${m.compactedFillM3.toFixed(1)} / ${m.looseFillM3.toFixed(1)} m³</text>
       <text x="${planW - 18}" y="242">${stabSummary}</text>
-      <text x="${planW - 18}" y="276">${Math.round(m.barbedWireM)} m (${mix.wireRolls400m} rolls)</text>
+      <text x="${planW - 18}" y="276">${Math.round(m.barbedWireM)} m (${mix.wireRolls400m} ${sv.rollsSuffix})</text>
       <text x="${planW - 18}" y="310">${mix.totalPlasterAreaM2.toFixed(1)} m²</text>
       <text x="${planW - 18}" y="344" fill="${m.safetyFactor >= 1.25 ? '#2E6F4E' : m.safetyFactor >= 1.0 ? '#9E6A22' : '#A83A3A'}">SF ${m.safetyFactor.toFixed(2)}</text>
     </g>
@@ -353,14 +345,14 @@ export function generateArchitecturalSheetSVG(clusterData, selectedDomeId) {
 </svg>`.trim();
 }
 
-export function downloadSectionSVG(clusterData, selectedDomeId) {
-  const svg = generateArchitecturalSheetSVG(clusterData, selectedDomeId);
+export function downloadSectionSVG(clusterData, selectedDomeId, lang = 'zh') {
+  const svg = generateArchitecturalSheetSVG(clusterData, selectedDomeId, lang);
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-  triggerDownload(blob, `superadobe-section-${Date.now()}.svg`);
+  triggerDownload(blob, `superadobe-section-${lang}-${Date.now()}.svg`);
 }
 
-export function downloadSectionPNG(clusterData, selectedDomeId) {
-  const svg = generateArchitecturalSheetSVG(clusterData, selectedDomeId);
+export function downloadSectionPNG(clusterData, selectedDomeId, lang = 'zh') {
+  const svg = generateArchitecturalSheetSVG(clusterData, selectedDomeId, lang);
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const img = new Image();
@@ -375,7 +367,7 @@ export function downloadSectionPNG(clusterData, selectedDomeId) {
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     URL.revokeObjectURL(url);
     canvas.toBlob((pngBlob) => {
-      if (pngBlob) triggerDownload(pngBlob, `superadobe-section-${Date.now()}.png`);
+      if (pngBlob) triggerDownload(pngBlob, `superadobe-section-${lang}-${Date.now()}.png`);
     }, 'image/png');
   };
   img.src = url;

@@ -785,19 +785,24 @@ export function computeClusterGeometry(state) {
 
   let structuralStatus = worstStructural?.status ?? 'stable';
   let structuralNote = worstStructural?.note ?? '结构稳定 · 满足叠合与抗滑验算';
+  let structuralNoteKey = worstStructural?.noteKey ?? 'stable';
+  let structuralMinPierM = worstStructural?.minPierM ?? Infinity;
   if (anyOpeningWarning && structuralStatus === 'stable') {
     structuralStatus = 'caution';
     structuralNote = '开洞实墙间距 < 1.0m（Khalili 规范建议 ≥ 1.0m 实墙）';
+    structuralNoteKey = 'caution_pier_cluster';
   }
 
   // Summarize wire strand rule across cluster
   const strandsSet = new Set(processedDomes.map((d) => d.wireStrands));
+  const wireMode =
+    strandsSet.size === 1 ? (strandsSet.has(1) ? 'single' : 'double') : 'mixed';
   const wireStrandLabel =
-    strandsSet.size === 1
-      ? strandsSet.has(1)
-        ? '层间单道 (Ø≤3m)'
-        : '层间双道 (Ø>3m)'
-      : '主双道/壁龛单道';
+    wireMode === 'single'
+      ? '层间单道 (Ø≤3m)'
+      : wireMode === 'double'
+        ? '层间双道 (Ø>3m)'
+        : '主双道/壁龛单道';
 
   return {
     bag,
@@ -823,6 +828,7 @@ export function computeClusterGeometry(state) {
       sackLengthWithAllowance,
       sackRolls100m,
       wireRolls400m,
+      wireMode,
       wireStrandLabel,
       timber: {
         doorFrameCount,
@@ -842,10 +848,13 @@ export function computeClusterGeometry(state) {
       compactedFillM3,
       looseFillM3,
       barbedWireM: totalWireLength,
+      wireMode,
       wireStrandLabel,
       safetyFactor: Number.isFinite(minSF) ? minSF : 1.5,
       structuralStatus,
       structuralNote,
+      structuralNoteKey,
+      structuralMinPierM,
     },
   };
 }
@@ -1125,6 +1134,7 @@ export function verifyDomeStructure(dome, bag, courses, openingCheck) {
 
   const sf = Math.max(0.3, Math.min(3.5, minSF));
   let status = 'stable';
+  let noteKey = springlineZ < -0.05 ? 'stable_sunken' : 'stable';
   let note =
     springlineZ < -0.05
       ? '结构稳定 · 地下起拱（土体自然扶壁增益）'
@@ -1132,15 +1142,18 @@ export function verifyDomeStructure(dome, bag, courses, openingCheck) {
 
   if (sf < 1.0) {
     status = 'critical';
+    noteKey = governingMode === 'overlap' ? 'critical_overlap' : 'critical_slip';
     note =
       governingMode === 'overlap'
         ? '顶部叠合不足 · 建议加宽土袋或增大尖拱曲率'
         : '局部抗滑/倾覆偏低 · 建议加宽土袋或减小直径';
   } else if (sf < 1.25) {
     status = 'caution';
+    noteKey = 'caution_margin';
     note = '安全裕度偏紧 · 建议适当加宽土袋或降低起拱线';
   } else if (openingCheck && !openingCheck.ok) {
     status = 'caution';
+    noteKey = 'caution_pier';
     note = `洞口实墙间距 ${openingCheck.minPierM.toFixed(2)}m < 1.0m（Khalili 规范建议 ≥ 1.0m）`;
   }
 
@@ -1148,6 +1161,8 @@ export function verifyDomeStructure(dome, bag, courses, openingCheck) {
     safetyFactor: sf,
     status,
     note,
+    noteKey,
+    minPierM: openingCheck?.minPierM ?? Infinity,
     minOverlapRatio,
   };
 }

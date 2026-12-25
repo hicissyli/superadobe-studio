@@ -12,11 +12,28 @@ import {
   downloadMarkdownReport,
   printReportHTML,
 } from './export/designReport.js';
+import {
+  getT,
+  getDomeDisplayName,
+  formatStructuralNote,
+  formatWireStrandLabel,
+} from './i18n.js';
 
 /**
- * Application State
+ * Resolve initial language from localStorage (default 'zh').
  */
+function getInitialLang() {
+  try {
+    const saved = localStorage.getItem('superadobe_lang');
+    if (saved === 'en' || saved === 'zh') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'zh';
+}
+
 const state = {
+  lang: getInitialLang(),
   mode: 'single',
   activePreset: 'single',
   bagWidthCm: 50,
@@ -56,7 +73,53 @@ function getSelectedDome() {
   return state.domes.find((d) => d.id === state.selectedDomeId) || state.domes[0];
 }
 
+/**
+ * Apply static translations to all [data-i18n] DOM nodes and language switcher state.
+ */
+function applyLanguageUI() {
+  const t = getT(state.lang);
+  document.documentElement.lang = state.lang === 'en' ? 'en' : 'zh-CN';
+  document.title = t.pageTitle;
+
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.dataset.i18n;
+    if (typeof t[key] === 'string') {
+      el.textContent = t[key];
+    }
+  });
+
+  document.getElementById('btn-play-build').title = t.titlePlayBuild;
+  document.getElementById('btn-close-report').setAttribute('aria-label', t.btnClose);
+
+  document.querySelectorAll('#lang-switch .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.lang === state.lang);
+  });
+}
+
+function setLanguage(lang) {
+  if (lang !== 'zh' && lang !== 'en') return;
+  state.lang = lang;
+  try {
+    localStorage.setItem('superadobe_lang', lang);
+  } catch {
+    // ignore storage errors
+  }
+  applyLanguageUI();
+  syncControlsFromSelectedDome();
+  renderAll();
+  // Refresh open report modal live if visible
+  const modal = document.getElementById('report-modal');
+  if (!modal.classList.contains('hidden') && clusterData) {
+    document.getElementById('report-modal-body').innerHTML = generateReportHTML(
+      clusterData,
+      state,
+      state.lang
+    );
+  }
+}
+
 function renderAll({ refitCamera = false } = {}) {
+  const t = getT(state.lang);
   clusterData = computeClusterGeometry(state);
 
   const maxC = Math.max(1, clusterData.metrics.maxAboveCourses);
@@ -64,10 +127,13 @@ function renderAll({ refitCamera = false } = {}) {
   limitSlider.max = String(maxC);
   if (state.display.visibleCourseLimit === null || state.display.visibleCourseLimit > maxC) {
     limitSlider.value = String(maxC);
-    document.getElementById('val-course-limit').textContent = '全部';
+    document.getElementById('val-course-limit').textContent = t.stepperAll;
   } else {
     limitSlider.value = String(state.display.visibleCourseLimit);
-    document.getElementById('val-course-limit').textContent = `${state.display.visibleCourseLimit} / ${maxC} 层`;
+    document.getElementById('val-course-limit').textContent = t.stepperOf(
+      state.display.visibleCourseLimit,
+      maxC
+    );
   }
 
   scene3D.update(clusterData, {
@@ -85,24 +151,29 @@ function renderAll({ refitCamera = false } = {}) {
   // Right Panel Minimal Core Metrics
   const m = clusterData.metrics;
   const mix = clusterData.mix;
+  const stabShort = mix.preset.stabilizerType === 'lime' ? t.stabShortLime : t.stabShortCement;
+
   document.getElementById('m-height').innerHTML = `${m.maxHeight.toFixed(2)} <span>m</span>`;
   document.getElementById('m-area').innerHTML = `${m.interiorArea.toFixed(1)} <span>m²</span>`;
-  document.getElementById('m-courses').innerHTML = `${m.maxAboveCourses} <span>层</span>`;
-  document.getElementById('m-courses-sub').textContent = `含基础 +${m.foundationRows} 层`;
+  document.getElementById('m-courses').innerHTML = `${m.maxAboveCourses} <span>${t.mCoursesUnit}</span>`;
+  document.getElementById('m-courses-sub').textContent = t.mCoursesSub(m.foundationRows);
   document.getElementById('m-sack').innerHTML = `${Math.round(m.totalSackLength)} <span>m</span>`;
-  document.getElementById('m-sack-sub').textContent = `含余量约 ${mix.sackRolls100m} 卷`;
+  document.getElementById('m-sack-sub').textContent = t.mSackSub(mix.sackRolls100m);
   document.getElementById('m-fill').innerHTML = `${m.compactedFillM3.toFixed(1)} <span>m³</span>`;
   document.getElementById('m-fill-sub').textContent =
     mix.stabilizerPct > 0
-      ? `${mix.preset.stabilizerType === 'lime' ? '石灰' : '水泥'} ${mix.stabilizerPct}% · ${mix.stabilizerBags} 袋`
-      : `纯原土 · 松散 ${m.looseFillM3.toFixed(1)} m³`;
+      ? t.mFillSubStab(stabShort, mix.stabilizerPct, mix.stabilizerBags)
+      : t.mFillSubRaw(m.looseFillM3);
   document.getElementById('m-wire').innerHTML = `${Math.round(m.barbedWireM)} <span>m</span>`;
-  document.getElementById('m-wire-sub').textContent = m.wireStrandLabel;
+  document.getElementById('m-wire-sub').textContent = formatWireStrandLabel(m.wireMode, state.lang);
 
   const sfBadge = document.getElementById('sf-badge');
   sfBadge.textContent = `SF ${m.safetyFactor.toFixed(2)}`;
   sfBadge.className = `sf-badge ${m.structuralStatus}`;
-  document.getElementById('sf-note').textContent = m.structuralNote;
+  document.getElementById('sf-note').textContent = formatStructuralNote(
+    { noteKey: m.structuralNoteKey, minPierM: m.structuralMinPierM },
+    state.lang
+  );
 
   document.getElementById('section-preview').innerHTML = generatePreviewSectionSVG(
     clusterData,
@@ -110,10 +181,8 @@ function renderAll({ refitCamera = false } = {}) {
   );
 }
 
-/**
- * Update floating Khalili Two-Chain Compass HUD when Compass or Course Stepper is active.
- */
 function updateCompassHUD() {
+  const t = getT(state.lang);
   const hud = document.getElementById('compass-hud');
   const showHud = state.display.showCompass || state.display.visibleCourseLimit !== null;
   hud.classList.toggle('hidden', !showHud);
@@ -123,8 +192,9 @@ function updateCompassHUD() {
     clusterData.domes.find((d) => d.dome.id === state.selectedDomeId) || clusterData.domes[0];
   if (!active) return;
 
-  const hText = active.heightCompassLen ? `${active.heightCompassLen.toFixed(2)} m` : '坐标放样';
-  document.getElementById('hud-h-len').textContent = hText;
+  document.getElementById('hud-h-len').textContent = active.heightCompassLen
+    ? `${active.heightCompassLen.toFixed(2)} m`
+    : t.coordLayout;
 
   const above = active.courses.filter((c) => !c.isFoundation);
   const targetIdx =
@@ -134,24 +204,26 @@ function updateCompassHUD() {
   const targetCourse = above[Math.max(0, targetIdx)];
 
   if (targetCourse) {
-    document.getElementById('hud-c-label').textContent = `中心圆规 C (第${targetCourse.index + 1}层)`;
+    document.getElementById('hud-c-label').textContent = t.hudCenterCompass(targetCourse.index + 1);
     document.getElementById('hud-c-len').textContent = `${targetCourse.centerCompassLen.toFixed(2)} m`;
   }
 }
 
 function renderDomeList() {
+  const t = getT(state.lang);
   const listEl = document.getElementById('dome-list');
   listEl.innerHTML = '';
 
   state.domes.forEach((dome) => {
+    const displayName = getDomeDisplayName(dome, state.lang);
     const item = document.createElement('div');
     item.className = `dome-item ${dome.id === state.selectedDomeId ? 'active' : ''}`;
     item.innerHTML = `
       <div class="dome-item-info">
-        <span class="dome-item-name">${dome.name}</span>
+        <span class="dome-item-name">${displayName}</span>
         <span class="dome-item-meta">Ø${dome.diameter.toFixed(1)}m · (${dome.x.toFixed(1)}, ${dome.z.toFixed(1)})</span>
       </div>
-      ${state.domes.length > 1 ? `<button type="button" class="dome-del-btn" data-del="${dome.id}" title="删除">×</button>` : ''}
+      ${state.domes.length > 1 ? `<button type="button" class="dome-del-btn" data-del="${dome.id}" title="${t.titleDeleteDome}">×</button>` : ''}
     `;
 
     item.addEventListener('click', (e) => {
@@ -175,10 +247,11 @@ function renderDomeList() {
 }
 
 function syncControlsFromSelectedDome() {
+  const t = getT(state.lang);
   const d = getSelectedDome();
   if (!d) return;
 
-  document.getElementById('active-dome-tag').textContent = d.name;
+  document.getElementById('active-dome-tag').textContent = getDomeDisplayName(d, state.lang);
 
   document.getElementById('ctrl-pos-x').value = d.x;
   document.getElementById('val-pos-x').textContent = `${d.x.toFixed(2)} m`;
@@ -205,7 +278,7 @@ function syncControlsFromSelectedDome() {
   const sp = d.springlineZ ?? 0;
   document.getElementById('ctrl-springline').value = sp;
   document.getElementById('val-springline').textContent =
-    sp === 0 ? '±0.00 m' : sp < 0 ? `${sp.toFixed(2)} m（地下）` : `+${sp.toFixed(2)} m`;
+    sp === 0 ? '±0.00 m' : sp < 0 ? t.springlineSunken(sp) : `+${sp.toFixed(2)} m`;
 
   document.getElementById('ctrl-closed-top').checked = !!d.closedTop;
   document.getElementById('row-oculus').classList.toggle('hidden', !!d.closedTop);
@@ -218,7 +291,7 @@ function syncControlsFromSelectedDome() {
   document.getElementById('bag-compacted-hint').textContent = `${(bag.b * 100).toFixed(1)} × ${(bag.h * 100).toFixed(1)} cm`;
 
   document.getElementById('ctrl-foundation').value = d.foundationRows ?? 3;
-  document.getElementById('val-foundation').textContent = `${d.foundationRows ?? 3} 层`;
+  document.getElementById('val-foundation').textContent = t.unitRows(d.foundationRows ?? 3);
 
   document.getElementById('ctrl-has-door').checked = !!d.hasDoor;
   document.getElementById('door-subcontrols').classList.toggle('hidden', !d.hasDoor);
@@ -232,13 +305,12 @@ function syncControlsFromSelectedDome() {
   });
 
   document.getElementById('ctrl-windows').value = d.windowCount ?? 0;
-  document.getElementById('val-windows').textContent = `${d.windowCount ?? 0} 个`;
+  document.getElementById('val-windows').textContent = t.unitPcs(d.windowCount ?? 0);
   const wShape = d.windowShape ?? 'arched';
   document.querySelectorAll('#window-shape-group .chip').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.wshape === wShape);
   });
 
-  // Mix ratio controls
   document.querySelectorAll('#mix-preset-group .chip').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.mix === state.mixPreset);
   });
@@ -247,7 +319,7 @@ function syncControlsFromSelectedDome() {
   document.getElementById('ctrl-stab-pct').value = state.stabilizerPct;
   document.getElementById('val-stab-pct').textContent = `${state.stabilizerPct}%`;
   document.getElementById('mix-ratio-hint').textContent = isRaw
-    ? '100:0 原土'
+    ? t.mixRawHint
     : `${100 - state.stabilizerPct}:${state.stabilizerPct}`;
 
   document.querySelectorAll('#plaster-preset-group .chip').forEach((btn) => {
@@ -290,7 +362,11 @@ function stopBuildAnimation() {
 
 function openReportModal() {
   if (!clusterData) return;
-  document.getElementById('report-modal-body').innerHTML = generateReportHTML(clusterData, state);
+  document.getElementById('report-modal-body').innerHTML = generateReportHTML(
+    clusterData,
+    state,
+    state.lang
+  );
   document.getElementById('report-modal').classList.remove('hidden');
 }
 
@@ -299,6 +375,11 @@ function closeReportModal() {
 }
 
 function bindEvents() {
+  // Language Switcher (ZH / EN)
+  document.querySelectorAll('#lang-switch .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setLanguage(btn.dataset.lang));
+  });
+
   // Mode switch
   document.querySelectorAll('#mode-switch .seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -319,7 +400,8 @@ function bindEvents() {
     const angle = state.domes.length * 1.35;
     const dist = (parent.diameter + 3.4) * 0.42;
     const newDome = createDome({
-      name: `副穹顶 ${state.domes.length}`,
+      nameKey: 'newDome',
+      nameNum: state.domes.length,
       diameter: 3.4,
       curvatureOffset: 0.4,
       closedTop: false,
@@ -341,7 +423,8 @@ function bindEvents() {
     const apseD = Math.max(2.0, +(parent.diameter * 0.56).toFixed(1));
     const dist = parent.diameter / 2 + apseD * 0.28;
     const newApse = createDome({
-      name: `壁龛 ${state.domes.length}`,
+      nameKey: 'newApse',
+      nameNum: state.domes.length,
       diameter: apseD,
       curvatureOffset: 0.35,
       closedTop: true,
@@ -471,7 +554,6 @@ function bindEvents() {
   bindLayerToggle('toggle-compass', 'showCompass');
   bindLayerToggle('toggle-section', 'sectionCut');
 
-  // Khalili Wooden Door & Window Frame toggle + Formwork/Permanent mode
   const toggleWoodEl = document.getElementById('toggle-wood');
   toggleWoodEl.addEventListener('click', () => {
     state.display.showWoodFrames = !state.display.showWoodFrames;
@@ -523,15 +605,15 @@ function bindEvents() {
     }, 110);
   });
 
-  // Exports & Report Modal
+  // Exports & Report Modal (passing active language!)
   document.getElementById('btn-export-svg').addEventListener('click', () => {
-    if (clusterData) downloadSectionSVG(clusterData, state.selectedDomeId);
+    if (clusterData) downloadSectionSVG(clusterData, state.selectedDomeId, state.lang);
   });
   document.getElementById('btn-export-png').addEventListener('click', () => {
-    if (clusterData) downloadSectionPNG(clusterData, state.selectedDomeId);
+    if (clusterData) downloadSectionPNG(clusterData, state.selectedDomeId, state.lang);
   });
   document.getElementById('btn-export-top').addEventListener('click', () => {
-    if (clusterData) downloadSectionPNG(clusterData, state.selectedDomeId);
+    if (clusterData) downloadSectionPNG(clusterData, state.selectedDomeId, state.lang);
   });
 
   document.getElementById('btn-open-report').addEventListener('click', openReportModal);
@@ -541,14 +623,15 @@ function bindEvents() {
     if (e.target.id === 'report-modal') closeReportModal();
   });
   document.getElementById('btn-dl-report-md').addEventListener('click', () => {
-    if (clusterData) downloadMarkdownReport(clusterData, state);
+    if (clusterData) downloadMarkdownReport(clusterData, state, state.lang);
   });
   document.getElementById('btn-print-report').addEventListener('click', () => {
-    if (clusterData) printReportHTML(clusterData, state);
+    if (clusterData) printReportHTML(clusterData, state, state.lang);
   });
 }
 
 // Boot
 bindEvents();
+applyLanguageUI();
 syncControlsFromSelectedDome();
 renderAll({ refitCamera: true });

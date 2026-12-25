@@ -1,38 +1,125 @@
 /**
- * SuperAdobe Architectural Design, Material Mix Ratio & Khalili Two-Chain Compass Report Generator.
- * Supports:
- * 1. Rich HTML preview inside the Studio Report Modal
- * 2. Clean Printable PDF layout (via print window)
- * 3. Markdown (.md) report download
+ * Bilingual (ZH / EN) SuperAdobe Architectural Design, Material Mix Ratio
+ * & Khalili Two-Chain Compass Report Generator (Modal HTML, Printable PDF, Markdown).
  */
 
-const ARCH_LABELS = {
-  pointed: '尖拱 (Lancet / Pointed)',
-  equilateral: '等边尖拱 (Equilateral)',
-  parabolic: '抛物线拱 (Parabolic)',
-  elliptic: '椭圆拱 (Elliptic)',
-};
+import {
+  getT,
+  getDomeDisplayName,
+  formatStructuralNote,
+  formatWireStrandLabel,
+} from '../i18n.js';
 
-const ENTRY_LABELS = {
-  none: '无门廊',
-  vault: '拱形门廊 (Entry Vault)',
-  buttress: '阶梯扶壁 (Stepped Buttress)',
-};
-
-/**
- * Generate structured Markdown report for download.
- */
-export function generateMarkdownReport(clusterData, state) {
+export function generateMarkdownReport(clusterData, state, lang = 'zh') {
+  const t = getT(lang);
+  const r = t.report;
   const m = clusterData.metrics;
   const mix = clusterData.mix;
   const { B, b, h } = clusterData.bag;
   const dateStr = new Date().toISOString().slice(0, 10);
 
-  const lines = [];
-  lines.push(`# SUPERADOBE STUDIO — 设计与用料配比报告`);
-  lines.push(`> 生成日期：${dateStr} · 设计模式：${state.mode === 'single' ? '单穹顶' : `多穹顶组合（${clusterData.domes.length} 个单元）`}`);
-  lines.push('');
+  const mixInfo = t.mixDetails[mix.preset.id] || t.mixDetails.cement_sandy;
+  const plasterInfo = t.plasterDetails[mix.plasterPreset.id] || t.plasterDetails.lime;
+  const noteText = formatStructuralNote(
+    { noteKey: m.structuralNoteKey, minPierM: m.structuralMinPierM },
+    lang
+  );
+  const wireLabel = formatWireStrandLabel(m.wireMode, lang);
 
+  const lines = [];
+  if (lang === 'en') {
+    lines.push(`# SUPERADOBE STUDIO — ${r.docTitle}`);
+    lines.push(`> Date: ${dateStr} · Mode: ${state.mode === 'single' ? r.modeSingle : r.modeCluster(clusterData.domes.length)}`);
+    lines.push('');
+    lines.push(`## 1. Core Architectural Parameters`);
+    lines.push(`| Metric | Value | Notes |`);
+    lines.push(`|---|---|---|`);
+    lines.push(`| ${r.kpiHeight} | **${m.maxHeight.toFixed(2)} m** | Above finished grade (±0.00) |`);
+    lines.push(`| ${r.kpiArea} | **${m.interiorArea.toFixed(1)} m²** | Exact cluster union floor area |`);
+    lines.push(`| Above-Grade Courses | **${m.maxAboveCourses} rows** | Plus +${m.foundationRows} foundation rows |`);
+    lines.push(`| Bag Profile | **${(B * 100).toFixed(0)} cm flat** | Compacted ${(b * 100).toFixed(1)} × ${(h * 100).toFixed(1)} cm |`);
+    lines.push(`| Continuous Sack Tubing | **${Math.round(m.totalSackLength)} m** | With 8% tuck allowance: ${Math.round(mix.sackLengthWithAllowance)} m (${mix.sackRolls100m} × 100m rolls) |`);
+    lines.push(`| Earth Fill Volume | **${m.compactedFillM3.toFixed(1)} m³ (compacted)** | Loose ~${m.looseFillM3.toFixed(1)} m³ (1.30× compaction factor) |`);
+    lines.push(`| Barbed Wire | **${Math.round(m.barbedWireM)} m** | ${wireLabel}, incl. 10% overlap (${mix.wireRolls400m} × 400m rolls) |`);
+    lines.push(`| Structural Safety Factor | **SF ${m.safetyFactor.toFixed(2)}** | ${noteText} |`);
+    lines.push('');
+
+    lines.push(`## 2. Dome Schedule & Opening Verification`);
+    lines.push(`| Unit | Inner Ø | Arch | Springline | Height | Wire | Openings | Min Wall Pier |`);
+    lines.push(`|---|---|---|---|---|---|---|---|`);
+    for (const entry of clusterData.domes) {
+      const d = entry.dome;
+      const sp = d.springlineZ ?? 0;
+      const openStr = [
+        d.hasDoor ? r.doorDesc(d.doorWidth ?? 0.95, r.entryFull[d.entryStyle ?? 'none']) : r.noDoor,
+        (d.windowCount ?? 0) > 0 ? r.winDesc(d.windowCount, d.windowShape) : r.noWin,
+      ].join(' / ');
+      const pierStr = Number.isFinite(entry.openingCheck.minPierM)
+        ? `${entry.openingCheck.minPierM.toFixed(2)} m ${entry.openingCheck.ok ? '✓' : '⚠ <1.0m'}`
+        : '—';
+      lines.push(
+        `| ${getDomeDisplayName(d, lang)} | ${d.diameter.toFixed(2)} m | ${r.archFull[d.archType] || d.archType} | ${sp >= 0 ? '+' : ''}${sp.toFixed(2)} m | ${entry.totalHeight.toFixed(2)} m | ${r.strandUnit(entry.wireStrands)} | ${openStr} | ${pierStr} |`
+      );
+    }
+    lines.push('');
+
+    lines.push(`## 3. Material Mix Ratios & Procurement (Khalili 2008 & Canadell 2016)`);
+    lines.push(`### 3.1 Bag Fill Mix: ${mixInfo.label}`);
+    lines.push(`- **Volume Ratio**: Base Soil **${100 - mix.stabilizerPct}%** : ${mixInfo.stabilizerName} **${mix.stabilizerPct}%**`);
+    lines.push(`- **Target Soil Gradation**: Sand & Gravel **${Math.round(mix.preset.sandShare * 100)}%** (${mix.sandVolM3.toFixed(1)} m³) + Clay & Silt **${Math.round(mix.preset.claySiltShare * 100)}%** (${mix.clayVolM3.toFixed(1)} m³)`);
+    lines.push(`- **Total Loose Soil Required**: **${mix.earthVolM3.toFixed(1)} m³**`);
+    lines.push(
+      mix.stabilizerPct > 0
+        ? `- **Stabilizer (${mixInfo.stabilizerName})**: **${mix.stabilizerVolM3.toFixed(2)} m³** ≈ **${Math.round(mix.stabilizerKg)} kg** (**${mix.stabilizerBags} bags** @ ${mix.preset.bagUnitKg} kg/bag)`
+        : `- **Stabilizer**: 0 kg (unstabilized raw earth)`
+    );
+    lines.push(`- **Mixing Water Estimate**: ~**${Math.round(mix.mixWaterLiters)} L** (moisten to squeeze-ball test, never dripping)`);
+    lines.push(`- **Field Note**: ${mixInfo.note}`);
+    lines.push('');
+
+    lines.push(`### 3.2 Interior & Exterior Plaster: ${plasterInfo.label}`);
+    lines.push(`- **Total Plaster Surface**: **${mix.totalPlasterAreaM2.toFixed(1)} m²** (Outer ${mix.outerPlasterAreaM2.toFixed(1)} m² + Inner ${mix.innerPlasterAreaM2.toFixed(1)} m²)`);
+    if (mix.plasterPreset.thicknessM > 0) {
+      lines.push(`- **3-Coat Mortar Volume** (~${(mix.plasterPreset.thicknessM * 100).toFixed(1)} cm): **${mix.plasterVolM3.toFixed(2)} m³**`);
+      lines.push(`- **Binder (${plasterInfo.binderName})**: ~**${Math.round(mix.plasterBinderKg)} kg** (**${mix.plasterBinderBags} bags** @ ${mix.plasterPreset.bagUnitKg} kg/bag)`);
+      lines.push(`- **Sieved Sand / Fine Soil**: ~**${mix.plasterSandM3.toFixed(2)} m³**`);
+    }
+    lines.push(`- **Finish Note**: ${plasterInfo.note}`);
+    lines.push('');
+
+    lines.push(`### 3.3 Tubing, Wire & Wooden Formwork Procurement`);
+    lines.push(`- **Polypropylene Tubing (${(B * 100).toFixed(0)} cm flat)**: ${Math.round(mix.sackLengthWithAllowance)} m → **${mix.sackRolls100m} rolls** (100 m/roll)`);
+    lines.push(`- **4-Point Barbed Wire**: ${Math.round(m.barbedWireM)} m → **${mix.wireRolls400m} rolls** (400 m/roll)`);
+    if (mix.timber) {
+      lines.push(`- **Door & Window Timber Frames / Forms** (${mix.timber.doorFrameCount} Doors, ${mix.timber.windowFrameCount} Windows): ~**${mix.timber.plywoodAreaM2.toFixed(1)} m²** plywood (**${mix.timber.plywoodSheets} sheets**, 1.22×2.44 m) + **${Math.round(mix.timber.lumberMeters)} m** framing lumber`);
+      lines.push(`  - *Khalili Formwork Tip (p. 65, 110)*: ${r.timberNote}`);
+    }
+    lines.push('');
+
+    lines.push(`## 4. Khalili Two-Chain Compass Schedule (Appendix IV)`);
+    lines.push(`> Anchor the fixed Height Compass (H) at the outer perimeter; at each course, pull Center Compass (C) to meet H at the bag midline.`);
+    lines.push('');
+    for (const entry of clusterData.domes) {
+      const d = entry.dome;
+      const above = entry.courses.filter((c) => !c.isFoundation);
+      const hLen = entry.heightCompassLen ? `${entry.heightCompassLen.toFixed(2)} m (fixed)` : t.coordLayout;
+      lines.push(`### ${getDomeDisplayName(d, lang)} (Ø${d.diameter.toFixed(2)} m · Height Compass H = ${hLen})`);
+      lines.push(`| Course | Mid Elev. z | Inner Radius r_in | Center Compass C_i | Zone |`);
+      lines.push(`|---|---|---|---|---|`);
+      above.forEach((c, idx) => {
+        if (idx === 0 || idx === above.length - 1 || idx % 2 === 0) {
+          lines.push(`| #${c.index + 1} | ${c.zMid.toFixed(2)} m | ${c.rIn.toFixed(2)} m | **${c.centerCompassLen.toFixed(2)} m** | ${c.isWall ? r.zoneWall : r.zoneArch} |`);
+        }
+      });
+      lines.push('');
+    }
+    return lines.join('\n');
+  }
+
+  // Chinese Markdown
+  lines.push(`# SUPERADOBE STUDIO — ${r.docTitle}`);
+  lines.push(`> 生成日期：${dateStr} · 设计模式：${state.mode === 'single' ? r.modeSingle : r.modeCluster(clusterData.domes.length)}`);
+  lines.push('');
   lines.push(`## 1. 核心设计参数概览`);
   lines.push(`| 指标 | 数值 | 说明 |`);
   lines.push(`|---|---|---|`);
@@ -42,8 +129,8 @@ export function generateMarkdownReport(clusterData, state) {
   lines.push(`| 土袋规格 | **${(B * 100).toFixed(0)} cm 平铺** | 夯实宽 ${(b * 100).toFixed(1)} cm × 层高 ${(h * 100).toFixed(1)} cm |`);
   lines.push(`| 连续土袋总长 | **${Math.round(m.totalSackLength)} m** | 含 8% 折口余量约 ${Math.round(mix.sackLengthWithAllowance)} m（${mix.sackRolls100m} 卷 × 100m） |`);
   lines.push(`| 填土方量 | **${m.compactedFillM3.toFixed(1)} m³（夯实）** | 松散虚方约 ${m.looseFillM3.toFixed(1)} m³（压实系数 1.30） |`);
-  lines.push(`| 刺铁丝总长 | **${Math.round(m.barbedWireM)} m** | ${mix.wireStrandLabel}，含 10% 搭接（${mix.wireRolls400m} 卷 × 400m） |`);
-  lines.push(`| 结构安全系数 | **SF ${m.safetyFactor.toFixed(2)}** | ${m.structuralNote} |`);
+  lines.push(`| 刺铁丝总长 | **${Math.round(m.barbedWireM)} m** | ${wireLabel}，含 10% 搭接（${mix.wireRolls400m} 卷 × 400m） |`);
+  lines.push(`| 结构安全系数 | **SF ${m.safetyFactor.toFixed(2)}** | ${noteText} |`);
   lines.push('');
 
   lines.push(`## 2. 穹顶单元清单与开洞校核`);
@@ -53,76 +140,64 @@ export function generateMarkdownReport(clusterData, state) {
     const d = entry.dome;
     const sp = d.springlineZ ?? 0;
     const openStr = [
-      d.hasDoor ? `门 ${(d.doorWidth ?? 0.95).toFixed(2)}m（${ENTRY_LABELS[d.entryStyle ?? 'none']}）` : '无外门',
-      (d.windowCount ?? 0) > 0 ? `${d.windowCount}×${d.windowShape === 'round' ? '圆形窗' : '尖拱窗'}` : '无窗',
+      d.hasDoor ? r.doorDesc(d.doorWidth ?? 0.95, r.entryFull[d.entryStyle ?? 'none']) : r.noDoor,
+      (d.windowCount ?? 0) > 0 ? r.winDesc(d.windowCount, d.windowShape) : r.noWin,
     ].join(' / ');
     const pierStr = Number.isFinite(entry.openingCheck.minPierM)
       ? `${entry.openingCheck.minPierM.toFixed(2)} m ${entry.openingCheck.ok ? '✓' : '⚠ <1.0m'}`
       : '—';
     lines.push(
-      `| ${d.name} | ${d.diameter.toFixed(2)} m | ${ARCH_LABELS[d.archType] || d.archType} | ${sp >= 0 ? '+' : ''}${sp.toFixed(2)} m | ${entry.totalHeight.toFixed(2)} m | ${entry.wireStrands} 道/层 | ${openStr} | ${pierStr} |`
+      `| ${getDomeDisplayName(d, lang)} | ${d.diameter.toFixed(2)} m | ${r.archFull[d.archType] || d.archType} | ${sp >= 0 ? '+' : ''}${sp.toFixed(2)} m | ${entry.totalHeight.toFixed(2)} m | ${entry.wireStrands} 道/层 | ${openStr} | ${pierStr} |`
     );
   }
   lines.push('');
 
   lines.push(`## 3. 用料配比与采购清单（依据 Khalili 2008 & Canadell 2016）`);
-  lines.push(`### 3.1 土袋填料配比：${mix.preset.label}`);
-  lines.push(`- **体积配比**：原土/沙壤土 **${100 - mix.stabilizerPct}%** ：${mix.preset.stabilizerName} **${mix.stabilizerPct}%**`);
+  lines.push(`### 3.1 土袋填料配比：${mixInfo.label}`);
+  lines.push(`- **体积配比**：原土/沙壤土 **${100 - mix.stabilizerPct}%** ：${mixInfo.stabilizerName} **${mix.stabilizerPct}%**`);
   lines.push(`- **理想原土级配参考**：粗/中砂砾约 **${Math.round(mix.preset.sandShare * 100)}%**（${mix.sandVolM3.toFixed(1)} m³）+ 黏土/粉土约 **${Math.round(mix.preset.claySiltShare * 100)}%**（${mix.clayVolM3.toFixed(1)} m³）`);
   lines.push(`- **原土总需求（松散）**：**${mix.earthVolM3.toFixed(1)} m³**`);
-  if (mix.stabilizerPct > 0) {
-    lines.push(
-      `- **稳定剂用量（${mix.preset.stabilizerName}）**：**${mix.stabilizerVolM3.toFixed(2)} m³** ≈ **${Math.round(mix.stabilizerKg)} kg**（约 **${mix.stabilizerBags} 袋**，按 ${mix.preset.bagUnitKg} kg/袋计）`
-    );
-  } else {
-    lines.push(`- **稳定剂用量**：0 kg（纯原土模式）`);
-  }
+  lines.push(
+    mix.stabilizerPct > 0
+      ? `- **稳定剂用量（${mixInfo.stabilizerName}）**：**${mix.stabilizerVolM3.toFixed(2)} m³** ≈ **${Math.round(mix.stabilizerKg)} kg**（约 **${mix.stabilizerBags} 袋**，按 ${mix.preset.bagUnitKg} kg/袋计）`
+      : `- **稳定剂用量**：0 kg（纯原土模式）`
+  );
   lines.push(`- **拌合用水估算**：约 **${Math.round(mix.mixWaterLiters)} L**（现场以手握成团、不滴水为准）`);
-  lines.push(`- **施工要点**：${mix.preset.note}`);
+  lines.push(`- **施工要点**：${mixInfo.note}`);
   lines.push('');
 
-  lines.push(`### 3.2 内外抹灰配比：${mix.plasterPreset.label}`);
+  lines.push(`### 3.2 内外抹灰配比：${plasterInfo.label}`);
   lines.push(`- **抹灰总面积**：**${mix.totalPlasterAreaM2.toFixed(1)} m²**（外墙 ${mix.outerPlasterAreaM2.toFixed(1)} m² + 内墙 ${mix.innerPlasterAreaM2.toFixed(1)} m²）`);
   if (mix.plasterPreset.thicknessM > 0) {
     lines.push(`- **抹灰砂浆总方量**（三层约 ${(mix.plasterPreset.thicknessM * 100).toFixed(1)} cm）：**${mix.plasterVolM3.toFixed(2)} m³**`);
-    lines.push(
-      `- **胶凝材料（${mix.plasterPreset.binderName}）**：约 **${Math.round(mix.plasterBinderKg)} kg**（约 **${mix.plasterBinderBags} 袋**，按 ${mix.plasterPreset.bagUnitKg} kg/袋计）`
-    );
+    lines.push(`- **胶凝材料（${plasterInfo.binderName}）**：约 **${Math.round(mix.plasterBinderKg)} kg**（约 **${mix.plasterBinderBags} 袋**，按 ${mix.plasterPreset.bagUnitKg} kg/袋计）`);
     lines.push(`- **过筛砂 / 过筛细土**：约 **${mix.plasterSandM3.toFixed(2)} m³**`);
   }
-  lines.push(`- **饰面说明**：${mix.plasterPreset.note}`);
+  lines.push(`- **饰面说明**：${plasterInfo.note}`);
   lines.push('');
 
   lines.push(`### 3.3 土袋、铁丝与门窗木模采购汇总`);
   lines.push(`- **聚丙烯连续土袋（${(B * 100).toFixed(0)} cm 宽）**：${Math.round(mix.sackLengthWithAllowance)} m → 建议采购 **${mix.sackRolls100m} 卷**（100 m/卷）`);
   lines.push(`- **四股刺铁丝（Barbed Wire）**：${Math.round(m.barbedWireM)} m → 建议采购 **${mix.wireRolls400m} 卷**（400 m/卷）`);
   if (mix.timber) {
-    lines.push(
-      `- **门窗木框 / 拱形木模**（门 ${mix.timber.doorFrameCount} 套 · 窗 ${mix.timber.windowFrameCount} 套）：胶合板约 **${mix.timber.plywoodAreaM2.toFixed(1)} m²**（约 **${mix.timber.plywoodSheets} 张** 1.22×2.44m 标准板）+ 支撑木方/木条 **${Math.round(mix.timber.lumberMeters)} m**`
-    );
-    lines.push(
-      `  - *Khalili 施工提示（p. 65, 110）*：木模底部须垫脱模木楔并加内部横撑；拱顶上方至少砌完 4 层土袋硬化后敲出木楔脱模复循环使用，或保留作永久木门窗框。`
-    );
+    lines.push(`- **门窗木框 / 拱形木模**（门 ${mix.timber.doorFrameCount} 套 · 窗 ${mix.timber.windowFrameCount} 套）：胶合板约 **${mix.timber.plywoodAreaM2.toFixed(1)} m²**（约 **${mix.timber.plywoodSheets} 张** 1.22×2.44m 标准板）+ 支撑木方/木条 **${Math.round(mix.timber.lumberMeters)} m**`);
+    lines.push(`  - *Khalili 施工提示（p. 65, 110）*：${r.timberNote}`);
   }
   lines.push('');
 
   lines.push(`## 4. Khalili 双圆规施工放样表（Appendix IV · Two-Chain Compass）`);
   lines.push(`> 现场用法：高度圆规（Height Compass）固定于外墙外缘，长度恒定；每砌一层拉紧两根链条在当前层中线交汇，即可直接定出该层中心圆规（Center Compass）链长。`);
   lines.push('');
-
   for (const entry of clusterData.domes) {
     const d = entry.dome;
     const above = entry.courses.filter((c) => !c.isFoundation);
-    const hLen = entry.heightCompassLen ? `${entry.heightCompassLen.toFixed(2)} m（恒定）` : '坐标放样（非单圆弧）';
-    lines.push(`### ${d.name}（Ø${d.diameter.toFixed(2)} m · 高度圆规 H = ${hLen}）`);
+    const hLen = entry.heightCompassLen ? `${entry.heightCompassLen.toFixed(2)} m（恒定）` : t.coordLayout;
+    lines.push(`### ${getDomeDisplayName(d, lang)}（Ø${d.diameter.toFixed(2)} m · 高度圆规 H = ${hLen}）`);
     lines.push(`| 层号 | 层中标高 z | 室内半径 r_in | 中心圆规链长 C_i | 备注 |`);
     lines.push(`|---|---|---|---|---|`);
-    // Sample every 2nd course plus first & last to keep report crisp and scannable
     above.forEach((c, idx) => {
       if (idx === 0 || idx === above.length - 1 || idx % 2 === 0) {
-        lines.push(
-          `| 第 ${c.index + 1} 层 | ${c.zMid.toFixed(2)} m | ${c.rIn.toFixed(2)} m | **${c.centerCompassLen.toFixed(2)} m** | ${c.isWall ? '直墙段' : '拱曲段'} |`
-        );
+        lines.push(`| 第 ${c.index + 1} 层 | ${c.zMid.toFixed(2)} m | ${c.rIn.toFixed(2)} m | **${c.centerCompassLen.toFixed(2)} m** | ${c.isWall ? r.zoneWall : r.zoneArch} |`);
       }
     });
     lines.push('');
@@ -131,38 +206,43 @@ export function generateMarkdownReport(clusterData, state) {
   return lines.join('\n');
 }
 
-/**
- * Render clean HTML content for the in-app Design Report Modal & Printable PDF view.
- */
-export function generateReportHTML(clusterData, state) {
+export function generateReportHTML(clusterData, state, lang = 'zh') {
+  const t = getT(lang);
+  const r = t.report;
   const m = clusterData.metrics;
   const mix = clusterData.mix;
   const { B, b, h } = clusterData.bag;
   const dateStr = new Date().toISOString().slice(0, 10);
 
+  const mixInfo = t.mixDetails[mix.preset.id] || t.mixDetails.cement_sandy;
+  const plasterInfo = t.plasterDetails[mix.plasterPreset.id] || t.plasterDetails.lime;
+  const noteText = formatStructuralNote(
+    { noteKey: m.structuralNoteKey, minPierM: m.structuralMinPierM },
+    lang
+  );
+
   const domeRows = clusterData.domes
     .map((entry) => {
       const d = entry.dome;
       const sp = d.springlineZ ?? 0;
-      const hLen = entry.heightCompassLen ? `${entry.heightCompassLen.toFixed(2)} m` : '坐标放样';
+      const hLen = entry.heightCompassLen ? `${entry.heightCompassLen.toFixed(2)} m` : t.coordLayout;
       const pier = Number.isFinite(entry.openingCheck.minPierM)
         ? `<span class="${entry.openingCheck.ok ? 'tag-ok' : 'tag-warn'}">${entry.openingCheck.minPierM.toFixed(2)} m</span>`
         : '—';
       return `
       <tr>
-        <td><strong>${d.name}</strong></td>
+        <td><strong>${getDomeDisplayName(d, lang)}</strong></td>
         <td class="mono">Ø ${d.diameter.toFixed(2)} m</td>
-        <td>${ARCH_LABELS[d.archType] || d.archType}</td>
+        <td>${r.archFull[d.archType] || d.archType}</td>
         <td class="mono">${sp >= 0 ? '+' : ''}${sp.toFixed(2)} m</td>
         <td class="mono">${entry.totalHeight.toFixed(2)} m</td>
         <td class="mono">${hLen}</td>
-        <td class="mono">${entry.wireStrands} 道</td>
+        <td class="mono">${r.strandUnit(entry.wireStrands)}</td>
         <td>${pier}</td>
       </tr>`;
     })
     .join('');
 
-  // Compass schedule for primary / selected dome (first dome in list or selected)
   const activeEntry =
     clusterData.domes.find((d) => d.dome.id === state.selectedDomeId) || clusterData.domes[0];
   const above = activeEntry.courses.filter((c) => !c.isFoundation);
@@ -175,17 +255,22 @@ export function generateReportHTML(clusterData, state) {
         <td class="mono">${c.zMid.toFixed(2)} m</td>
         <td class="mono">${c.rIn.toFixed(2)} m</td>
         <td class="mono"><strong>${c.centerCompassLen.toFixed(2)} m</strong></td>
-        <td>${c.isWall ? '直墙段' : '拱曲段'}</td>
+        <td>${c.isWall ? r.zoneWall : r.zoneArch}</td>
       </tr>`
     )
     .join('');
+
+  const activeName = getDomeDisplayName(activeEntry.dome, lang);
+  const activeHLen = activeEntry.heightCompassLen
+    ? `${activeEntry.heightCompassLen.toFixed(2)} m`
+    : t.coordLayout;
 
   return `
     <div class="report-doc">
       <div class="report-header">
         <div>
-          <div class="report-kicker">SUPERADOBE STUDIO · ARCHITECTURAL &amp; MATERIAL SPECIFICATION</div>
-          <h2>土袋穹顶设计与用料配比报告</h2>
+          <div class="report-kicker">${r.kicker}</div>
+          <h2>${r.docTitle}</h2>
         </div>
         <div class="report-meta mono">
           <div>DATE: ${dateStr}</div>
@@ -194,71 +279,71 @@ export function generateReportHTML(clusterData, state) {
       </div>
 
       <div class="report-kpi-row">
-        <div class="rkpi"><span>总高度</span><strong class="mono">${m.maxHeight.toFixed(2)} m</strong></div>
-        <div class="rkpi"><span>室内净面积</span><strong class="mono">${m.interiorArea.toFixed(1)} m²</strong></div>
-        <div class="rkpi"><span>土袋总长 (+8%)</span><strong class="mono">${Math.round(mix.sackLengthWithAllowance)} m</strong><small>${mix.sackRolls100m} 卷 (100m)</small></div>
-        <div class="rkpi"><span>刺铁丝 (+10%)</span><strong class="mono">${Math.round(m.barbedWireM)} m</strong><small>${mix.wireRolls400m} 卷 (400m)</small></div>
-        <div class="rkpi"><span>结构安全系数</span><strong class="mono ${m.safetyFactor >= 1.25 ? 'ok' : 'warn'}">SF ${m.safetyFactor.toFixed(2)}</strong><small>${m.structuralStatus === 'stable' ? '通过' : '需关注'}</small></div>
+        <div class="rkpi"><span>${r.kpiHeight}</span><strong class="mono">${m.maxHeight.toFixed(2)} m</strong></div>
+        <div class="rkpi"><span>${r.kpiArea}</span><strong class="mono">${m.interiorArea.toFixed(1)} m²</strong></div>
+        <div class="rkpi"><span>${r.kpiSack}</span><strong class="mono">${Math.round(mix.sackLengthWithAllowance)} m</strong><small>${r.kpiSackRolls(mix.sackRolls100m)}</small></div>
+        <div class="rkpi"><span>${r.kpiWire}</span><strong class="mono">${Math.round(m.barbedWireM)} m</strong><small>${r.kpiWireRolls(mix.wireRolls400m)}</small></div>
+        <div class="rkpi"><span>${r.kpiSf}</span><strong class="mono ${m.safetyFactor >= 1.25 ? 'ok' : 'warn'}">SF ${m.safetyFactor.toFixed(2)}</strong><small>${m.structuralStatus === 'stable' ? r.sfPass : r.sfCheck}</small></div>
       </div>
 
       <section class="report-sec">
-        <h3>01 · 填料与抹灰用料配比（Khalili Cal-Earth 施工规范）</h3>
+        <h3>${r.sec1}</h3>
         <div class="mix-two-col">
           <div class="mix-card">
             <div class="mix-card-head">
-              <strong>土袋填料 · ${mix.preset.label}</strong>
-              <span class="mono">夯实 ${m.compactedFillM3.toFixed(1)} m³ / 松散 ${m.looseFillM3.toFixed(1)} m³</span>
+              <strong>${r.cardFillTitle(mixInfo.label)}</strong>
+              <span class="mono">${r.cardFillVol(m.compactedFillM3, m.looseFillM3)}</span>
             </div>
             <table class="report-table compact">
               <tbody>
-                <tr><td>原土 / 沙壤土（${100 - mix.stabilizerPct}%）</td><td class="mono right"><strong>${mix.earthVolM3.toFixed(1)} m³</strong></td></tr>
-                <tr><td class="sub">↳ 建议级配：粗中砂砾（${Math.round(mix.preset.sandShare * 100)}%）</td><td class="mono right sub">${mix.sandVolM3.toFixed(1)} m³</td></tr>
-                <tr><td class="sub">↳ 建议级配：黏土 / 粉土（${Math.round(mix.preset.claySiltShare * 100)}%）</td><td class="mono right sub">${mix.clayVolM3.toFixed(1)} m³</td></tr>
-                <tr><td>稳定剂 · ${mix.preset.stabilizerName}（${mix.stabilizerPct}%）</td><td class="mono right"><strong>${mix.stabilizerPct > 0 ? `${Math.round(mix.stabilizerKg)} kg（${mix.stabilizerBags} 袋）` : '0 kg'}</strong></td></tr>
-                <tr><td>拌合用水估算（湿润成团不滴水）</td><td class="mono right">${Math.round(mix.mixWaterLiters)} L</td></tr>
+                <tr><td>${r.rowRawEarth(100 - mix.stabilizerPct)}</td><td class="mono right"><strong>${mix.earthVolM3.toFixed(1)} m³</strong></td></tr>
+                <tr><td class="sub">${r.rowSandShare(Math.round(mix.preset.sandShare * 100))}</td><td class="mono right sub">${mix.sandVolM3.toFixed(1)} m³</td></tr>
+                <tr><td class="sub">${r.rowClayShare(Math.round(mix.preset.claySiltShare * 100))}</td><td class="mono right sub">${mix.clayVolM3.toFixed(1)} m³</td></tr>
+                <tr><td>${r.rowStab(mixInfo.stabilizerName, mix.stabilizerPct)}</td><td class="mono right"><strong>${mix.stabilizerPct > 0 ? r.bagsVal(mix.stabilizerKg, mix.stabilizerBags) : '0 kg'}</strong></td></tr>
+                <tr><td>${r.rowWater}</td><td class="mono right">${Math.round(mix.mixWaterLiters)} L</td></tr>
               </tbody>
             </table>
-            <p class="mix-note">${mix.preset.note}</p>
+            <p class="mix-note">${mixInfo.note}</p>
           </div>
 
           <div class="mix-card">
             <div class="mix-card-head">
-              <strong>内外抹灰 · ${mix.plasterPreset.label}</strong>
-              <span class="mono">总面积 ${mix.totalPlasterAreaM2.toFixed(1)} m²</span>
+              <strong>${r.cardPlasterTitle(plasterInfo.label)}</strong>
+              <span class="mono">${r.cardPlasterArea(mix.totalPlasterAreaM2)}</span>
             </div>
             <table class="report-table compact">
               <tbody>
-                <tr><td>外墙抹灰面积 / 内墙抹灰面积</td><td class="mono right">${mix.outerPlasterAreaM2.toFixed(1)} / ${mix.innerPlasterAreaM2.toFixed(1)} m²</td></tr>
-                <tr><td>三层抹灰砂浆方量（约 ${(mix.plasterPreset.thicknessM * 100).toFixed(1)} cm）</td><td class="mono right"><strong>${mix.plasterVolM3.toFixed(2)} m³</strong></td></tr>
-                <tr><td>胶凝材料 · ${mix.plasterPreset.binderName}</td><td class="mono right"><strong>${mix.plasterBinderKg > 0 ? `${Math.round(mix.plasterBinderKg)} kg（${mix.plasterBinderBags} 袋）` : '0 kg'}</strong></td></tr>
-                <tr><td>过筛砂 / 过筛细土</td><td class="mono right">${mix.plasterSandM3.toFixed(2)} m³</td></tr>
-                <tr><td>门窗木框/木模（${mix.timber?.doorFrameCount ?? 0}门 ${mix.timber?.windowFrameCount ?? 0}窗）</td><td class="mono right"><strong>胶合板 ${mix.timber?.plywoodSheets ?? 0} 张 · 木方 ${Math.round(mix.timber?.lumberMeters ?? 0)} m</strong></td></tr>
-                <tr><td>土袋平铺 / 夯实断面</td><td class="mono right">${(B * 100).toFixed(0)}cm → ${(b * 100).toFixed(1)}×${(h * 100).toFixed(1)}cm</td></tr>
+                <tr><td>${r.rowPlasterSplit}</td><td class="mono right">${mix.outerPlasterAreaM2.toFixed(1)} / ${mix.innerPlasterAreaM2.toFixed(1)} m²</td></tr>
+                <tr><td>${r.rowPlasterVol((mix.plasterPreset.thicknessM * 100).toFixed(1))}</td><td class="mono right"><strong>${mix.plasterVolM3.toFixed(2)} m³</strong></td></tr>
+                <tr><td>${r.rowPlasterBinder(plasterInfo.binderName)}</td><td class="mono right"><strong>${mix.plasterBinderKg > 0 ? r.bagsVal(mix.plasterBinderKg, mix.plasterBinderBags) : '0 kg'}</strong></td></tr>
+                <tr><td>${r.rowPlasterSand}</td><td class="mono right">${mix.plasterSandM3.toFixed(2)} m³</td></tr>
+                <tr><td>${r.rowTimber(mix.timber?.doorFrameCount ?? 0, mix.timber?.windowFrameCount ?? 0)}</td><td class="mono right"><strong>${r.valTimber(mix.timber?.plywoodSheets ?? 0, mix.timber?.lumberMeters ?? 0)}</strong></td></tr>
+                <tr><td>${r.rowBagSection}</td><td class="mono right">${(B * 100).toFixed(0)}cm → ${(b * 100).toFixed(1)}×${(h * 100).toFixed(1)}cm</td></tr>
               </tbody>
             </table>
-            <p class="mix-note">${mix.plasterPreset.note} 木模底部垫脱模木楔，拱顶以上砌满 4 层后可脱模复用或留作永久木框（Khalili p. 65, 110）。</p>
+            <p class="mix-note">${plasterInfo.note} ${r.timberNote}</p>
           </div>
         </div>
       </section>
 
       <section class="report-sec">
-        <h3>02 · 穹顶单元几何与开洞实墙校核</h3>
+        <h3>${r.sec2}</h3>
         <table class="report-table">
           <thead>
             <tr>
-              <th>单元</th><th>直径 Ø</th><th>拱形</th><th>起拱线</th><th>高度</th><th>高度圆规 H</th><th>铁丝</th><th>开洞最小实墙</th>
+              <th>${r.thUnit}</th><th>${r.thDia}</th><th>${r.thArch}</th><th>${r.thSpring}</th><th>${r.thHeight}</th><th>${r.thHeightCompass}</th><th>${r.thWire}</th><th>${r.thPier}</th>
             </tr>
           </thead>
           <tbody>${domeRows}</tbody>
         </table>
-        <p class="mix-note">结构校核提示：${m.structuralNote}（Khalili 规范要求相邻主洞口间实墙 ≥ 1.0 m；Ø ≤ 3.0 m 用单道铁丝，Ø &gt; 3.0 m 用双道铁丝）。</p>
+        <p class="mix-note">${r.sec2Note(noteText)}</p>
       </section>
 
       <section class="report-sec">
-        <h3>03 · Khalili 双圆规放样表（当前选中：${activeEntry.dome.name} · 高度圆规 H = ${activeEntry.heightCompassLen ? activeEntry.heightCompassLen.toFixed(2) + ' m' : '坐标放样'}）</h3>
+        <h3>${r.sec3(activeName, activeHLen)}</h3>
         <table class="report-table compact">
           <thead>
-            <tr><th>层号</th><th>层中标高 z</th><th>室内半径 r_in</th><th>中心圆规链长 C_i</th><th>区段</th></tr>
+            <tr><th>${r.thCourse}</th><th>${r.thElev}</th><th>${r.thInnerR}</th><th>${r.thCenterCompass}</th><th>${r.thZone}</th></tr>
           </thead>
           <tbody>${compassRows}</tbody>
         </table>
@@ -267,29 +352,30 @@ export function generateReportHTML(clusterData, state) {
   `;
 }
 
-export function downloadMarkdownReport(clusterData, state) {
-  const md = generateMarkdownReport(clusterData, state);
+export function downloadMarkdownReport(clusterData, state, lang = 'zh') {
+  const md = generateMarkdownReport(clusterData, state, lang);
   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `superadobe-report-${Date.now()}.md`;
+  a.download = `superadobe-report-${lang}-${Date.now()}.md`;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
 
-export function printReportHTML(clusterData, state) {
-  const html = generateReportHTML(clusterData, state);
+export function printReportHTML(clusterData, state, lang = 'zh') {
+  const t = getT(lang);
+  const html = generateReportHTML(clusterData, state, lang);
   const win = window.open('', '_blank', 'width=980,height=800');
   if (!win) return;
   win.document.write(`<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="${lang === 'en' ? 'en' : 'zh-CN'}">
 <head>
 <meta charset="UTF-8" />
-<title>SUPERADOBE STUDIO — 设计与用料配比报告</title>
+<title>SUPERADOBE STUDIO — ${t.report.docTitle}</title>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Noto Sans SC", "Inter", sans-serif; color: #1f1d1a; margin: 28px 36px; font-size: 12px; line-height: 1.5; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Inter", "Noto Sans SC", sans-serif; color: #1f1d1a; margin: 28px 36px; font-size: 12px; line-height: 1.5; }
   .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
   .report-header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.5px solid #1f1d1a; padding-bottom: 12px; margin-bottom: 18px; }
   .report-kicker { font-size: 10px; letter-spacing: 0.14em; color: #8a8176; margin-bottom: 4px; }
