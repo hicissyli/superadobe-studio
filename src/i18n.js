@@ -21,10 +21,16 @@ export const STRINGS = {
 
     // Left sidebar sections
     secCluster: '穹顶组合',
-    btnAddDome: '+ 穹顶',
-    btnAddApse: '+ 壁龛',
+    btnAddDome: '+ 主穹顶',
+    btnAddApse: '+ 扶壁龛',
     lblPosX: '位置 X',
+    lblPosY: '标高 Y',
     lblPosZ: '位置 Z',
+    lblHostDome: '依附主穹顶',
+    lblOrbitDist: '圆心距离',
+    lblOrbitAngle: '环绕角度 (360°)',
+    badgeMain: '主穹顶',
+    badgeApse: '扶壁龛',
     titleDeleteDome: '删除',
 
     secGeometry: '形态与几何',
@@ -55,6 +61,8 @@ export const STRINGS = {
     unitPcs: (n) => `${n} 个`,
     winArched: '尖拱窗',
     winRound: '圆形窗',
+    lblWinSizeArched: '窗宽 / 窗高',
+    lblWinDiameter: '圆窗直径 Ø',
 
     secMix: '用料配比',
     lblMixScheme: '土体稳定方案',
@@ -301,11 +309,17 @@ export const STRINGS = {
     btnExportTop: 'Export Section',
 
     // Left sidebar sections
-    secCluster: 'Dome Cluster',
-    btnAddDome: '+ Dome',
-    btnAddApse: '+ Apse',
-    lblPosX: 'Position X',
-    lblPosZ: 'Position Z',
+    secCluster: 'Cluster',
+    btnAddDome: '+ Main',
+    btnAddApse: '+ Buttress',
+    lblPosX: 'Pos X',
+    lblPosY: 'Elev Y',
+    lblPosZ: 'Pos Z',
+    lblHostDome: 'Host Main Dome',
+    lblOrbitDist: 'Center Distance',
+    lblOrbitAngle: 'Orbit Angle (360°)',
+    badgeMain: 'Main',
+    badgeApse: 'Apse',
     titleDeleteDome: 'Delete',
 
     secGeometry: 'Form & Geometry',
@@ -336,6 +350,8 @@ export const STRINGS = {
     unitPcs: (n) => `${n} pcs`,
     winArched: 'Arched',
     winRound: 'Round',
+    lblWinSizeArched: 'Window W / H',
+    lblWinDiameter: 'Round Window Ø',
 
     secMix: 'Material Mix Ratio',
     lblMixScheme: 'Earth Stabilization',

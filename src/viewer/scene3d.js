@@ -289,19 +289,66 @@ export class DomeScene3D {
         }
       }
 
-      // 4. Selection ground ring in cluster mode
+      // 4. Selection ground ring & polar orbit guide in cluster mode
       if (isSelected && clusterData.domes.length > 1) {
+        const yRing = (dome.y ?? 0) + 0.012;
         const rSel = dome.diameter / 2 + b + 0.16;
         const pts = [];
         for (let i = 0; i <= 72; i++) {
           const a = (i / 72) * Math.PI * 2;
           const pz = dome.z + Math.sin(a) * rSel;
           if (cutZ !== null && pz > cutZ + 0.02) continue;
-          pts.push(new THREE.Vector3(dome.x + Math.cos(a) * rSel, 0.012, pz));
+          pts.push(new THREE.Vector3(dome.x + Math.cos(a) * rSel, yRing, pz));
         }
         if (pts.length > 1) {
           const selMat = new THREE.LineBasicMaterial({ color: 0xa85a3a });
           this.modelGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), selMat));
+        }
+
+        // If this is an attached buttress apse, draw polar center-to-center orbit vector & circle around host
+        if (dome.role === 'apse' && dome.parentId) {
+          const hostEntry = clusterData.domes.find((e) => e.dome.id === dome.parentId);
+          if (hostEntry) {
+            const host = hostEntry.dome;
+            const orbitR = dome.orbitDist ?? Math.hypot(dome.x - host.x, dome.z - host.z);
+            const orbitMat = new THREE.LineDashedMaterial({
+              color: 0xa85a3a,
+              dashSize: 0.14,
+              gapSize: 0.1,
+              transparent: true,
+              opacity: 0.72,
+              depthTest: false,
+            });
+            const vecGeo = new THREE.BufferGeometry().setFromPoints([
+              new THREE.Vector3(host.x, yRing + 0.01, host.z),
+              new THREE.Vector3(dome.x, yRing + 0.01, dome.z),
+            ]);
+            const vecLine = new THREE.Line(vecGeo, orbitMat);
+            vecLine.computeLineDistances();
+            vecLine.renderOrder = 11;
+            this.modelGroup.add(vecLine);
+
+            const circlePts = [];
+            for (let i = 0; i <= 72; i++) {
+              const a = (i / 72) * Math.PI * 2;
+              circlePts.push(
+                new THREE.Vector3(
+                  host.x + Math.cos(a) * orbitR,
+                  yRing + 0.005,
+                  host.z + Math.sin(a) * orbitR
+                )
+              );
+            }
+            const orbitCircle = new THREE.Line(
+              new THREE.BufferGeometry().setFromPoints(circlePts),
+              new THREE.LineBasicMaterial({
+                color: 0xa85a3a,
+                transparent: true,
+                opacity: 0.28,
+              })
+            );
+            this.modelGroup.add(orbitCircle);
+          }
         }
       }
 
@@ -734,7 +781,8 @@ function buildCompassOverlay(dome, b, topCourse) {
   const group = new THREE.Group();
   const phi = dome.diameter;
   const r0 = phi / 2;
-  const springZ = dome.springlineZ ?? 0;
+  const yBase = dome.y ?? 0;
+  const springZ = yBase + (dome.springlineZ ?? 0);
 
   const heightMat = new THREE.LineDashedMaterial({
     color: 0xa85a3a,

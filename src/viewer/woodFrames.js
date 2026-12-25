@@ -66,9 +66,9 @@ export function buildDomeWoodFrames(dome, openings, { mode = 'formwork', maxBuil
       continue;
     }
 
-    // Local frame: X = radial outward from dome center, Y = elevation, Z = tangent across width
+    // Local frame: X = radial outward from dome center, Y = elevation above dome.y, Z = tangent across width
     const opGroup = new THREE.Group();
-    opGroup.position.set(dome.x, 0, dome.z);
+    opGroup.position.set(dome.x, dome.y ?? 0, dome.z);
     opGroup.rotation.y = -op.angle;
 
     if (op.shape === 'round') {

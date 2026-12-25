@@ -216,12 +216,21 @@ function renderDomeList() {
 
   state.domes.forEach((dome) => {
     const displayName = getDomeDisplayName(dome, state.lang);
+    const isApse = dome.role === 'apse';
+    const badgeText = isApse ? t.badgeApse : t.badgeMain;
+    const metaText = isApse
+      ? `Ø${dome.diameter.toFixed(1)}m · d=${(dome.orbitDist ?? 2.8).toFixed(2)}m · ${Math.round(dome.orbitAngle ?? 0)}°`
+      : `Ø${dome.diameter.toFixed(1)}m · (${dome.x.toFixed(1)}, ${(dome.y ?? 0).toFixed(1)}, ${dome.z.toFixed(1)})`;
+
     const item = document.createElement('div');
-    item.className = `dome-item ${dome.id === state.selectedDomeId ? 'active' : ''}`;
+    item.className = `dome-item ${isApse ? 'is-apse' : ''} ${dome.id === state.selectedDomeId ? 'active' : ''}`;
     item.innerHTML = `
       <div class="dome-item-info">
-        <span class="dome-item-name">${displayName}</span>
-        <span class="dome-item-meta">Ø${dome.diameter.toFixed(1)}m · (${dome.x.toFixed(1)}, ${dome.z.toFixed(1)})</span>
+        <div class="dome-item-title-row">
+          <span class="dome-role-badge ${isApse ? 'apse' : 'main'}">${badgeText}</span>
+          <span class="dome-item-name">${displayName}</span>
+        </div>
+        <span class="dome-item-meta">${metaText}</span>
       </div>
       ${state.domes.length > 1 ? `<button type="button" class="dome-del-btn" data-del="${dome.id}" title="${t.titleDeleteDome}">×</button>` : ''}
     `;
@@ -230,6 +239,18 @@ function renderDomeList() {
       if (e.target.closest('[data-del]')) {
         e.stopPropagation();
         state.domes = state.domes.filter((d) => d.id !== dome.id);
+        // Ensure at least one main dome exists
+        if (!state.domes.some((d) => d.role !== 'apse') && state.domes.length > 0) {
+          state.domes[0].role = 'main';
+          state.domes[0].parentId = null;
+        }
+        // Reattach orphaned apses to first available main dome
+        const fallbackMain = state.domes.find((d) => d.role !== 'apse') || state.domes[0];
+        state.domes.forEach((d) => {
+          if (d.role === 'apse' && !state.domes.some((h) => h.id === d.parentId)) {
+            d.parentId = fallbackMain.id;
+          }
+        });
         if (state.selectedDomeId === dome.id) {
           state.selectedDomeId = state.domes[0].id;
         }
@@ -253,10 +274,37 @@ function syncControlsFromSelectedDome() {
 
   document.getElementById('active-dome-tag').textContent = getDomeDisplayName(d, state.lang);
 
-  document.getElementById('ctrl-pos-x').value = d.x;
-  document.getElementById('val-pos-x').textContent = `${d.x.toFixed(2)} m`;
-  document.getElementById('ctrl-pos-z').value = d.z;
-  document.getElementById('val-pos-z').textContent = `${d.z.toFixed(2)} m`;
+  // Role-aware positioning: Main Dome -> Free DIY X/Y/Z, Buttress Apse -> Polar (Host + Center Distance + 360° Orbit Angle)
+  const isApse = d.role === 'apse';
+  document.getElementById('pos-main-controls').classList.toggle('hidden', isApse);
+  document.getElementById('pos-apse-controls').classList.toggle('hidden', !isApse);
+
+  if (isApse) {
+    const hostSelect = document.getElementById('ctrl-host-dome');
+    const mainDomes = state.domes.filter((m) => m.id !== d.id && m.role !== 'apse');
+    const candidates = mainDomes.length > 0 ? mainDomes : state.domes.filter((m) => m.id !== d.id);
+    hostSelect.innerHTML = candidates
+      .map(
+        (h) =>
+          `<option value="${h.id}" ${h.id === d.parentId ? 'selected' : ''}>${getDomeDisplayName(h, state.lang)} (Ø${h.diameter.toFixed(1)}m)</option>`
+      )
+      .join('');
+    document.getElementById('row-host-select').classList.toggle('hidden', candidates.length <= 1);
+
+    const dist = d.orbitDist ?? 2.85;
+    const ang = ((d.orbitAngle ?? 0) % 360 + 360) % 360;
+    document.getElementById('ctrl-orbit-dist').value = dist;
+    document.getElementById('val-orbit-dist').textContent = `${dist.toFixed(2)} m`;
+    document.getElementById('ctrl-orbit-angle').value = ang;
+    document.getElementById('val-orbit-angle').textContent = `${Math.round(ang)}°`;
+  } else {
+    document.getElementById('ctrl-pos-x').value = d.x;
+    document.getElementById('val-pos-x').textContent = `${d.x.toFixed(2)} m`;
+    document.getElementById('ctrl-pos-y').value = d.y ?? 0;
+    document.getElementById('val-pos-y').textContent = `${(d.y ?? 0).toFixed(2)} m`;
+    document.getElementById('ctrl-pos-z').value = d.z;
+    document.getElementById('val-pos-z').textContent = `${d.z.toFixed(2)} m`;
+  }
 
   document.querySelectorAll('#arch-type-group .chip').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.arch === d.archType);
@@ -304,12 +352,27 @@ function syncControlsFromSelectedDome() {
     btn.classList.toggle('active', btn.dataset.entry === entryStyle);
   });
 
-  document.getElementById('ctrl-windows').value = d.windowCount ?? 0;
-  document.getElementById('val-windows').textContent = t.unitPcs(d.windowCount ?? 0);
+  // Adjustable Windows
+  const winCount = d.windowCount ?? 0;
+  document.getElementById('ctrl-windows').value = winCount;
+  document.getElementById('val-windows').textContent = t.unitPcs(winCount);
+  document.getElementById('window-subcontrols').classList.toggle('hidden', winCount === 0);
+
   const wShape = d.windowShape ?? 'arched';
   document.querySelectorAll('#window-shape-group .chip').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.wshape === wShape);
   });
+  document.getElementById('row-win-arched-size').classList.toggle('hidden', wShape !== 'arched');
+  document.getElementById('row-win-round-size').classList.toggle('hidden', wShape !== 'round');
+
+  const winW = d.windowWidth ?? 0.56;
+  const winH = d.windowHeight ?? 0.72;
+  const winD = d.windowDiameter ?? 0.60;
+  document.getElementById('ctrl-win-width').value = winW;
+  document.getElementById('ctrl-win-height').value = winH;
+  document.getElementById('val-win-arched').textContent = `${winW.toFixed(2)} × ${winH.toFixed(2)} m`;
+  document.getElementById('ctrl-win-diameter').value = winD;
+  document.getElementById('val-win-diameter').textContent = `${winD.toFixed(2)} m`;
 
   document.querySelectorAll('#mix-preset-group .chip').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.mix === state.mixPreset);
@@ -394,22 +457,32 @@ function bindEvents() {
     btn.addEventListener('click', () => loadPreset(btn.dataset.preset));
   });
 
-  // Add Dome / Add Apse
+  // Add Interconnected Main Dome (Free DIY X/Y/Z) / Add Buttress Apse (Polar Distance + 360° Angle)
   document.getElementById('btn-add-dome').addEventListener('click', () => {
-    const parent = getSelectedDome();
-    const angle = state.domes.length * 1.35;
-    const dist = (parent.diameter + 3.4) * 0.42;
+    const selected = getSelectedDome();
+    const hostMain =
+      selected.role === 'apse'
+        ? state.domes.find((d) => d.id === selected.parentId) || state.domes[0]
+        : selected;
+    const mainCount = state.domes.filter((d) => d.role !== 'apse').length;
+    const angle = (mainCount - 1) * 1.1;
+    const newDia = 4.0;
+    const dist = (hostMain.diameter + newDia) * 0.44;
     const newDome = createDome({
       nameKey: 'newDome',
-      nameNum: state.domes.length,
-      diameter: 3.4,
-      curvatureOffset: 0.4,
+      nameNum: mainCount + 1,
+      role: 'main',
+      diameter: newDia,
+      curvatureOffset: 0.45,
       closedTop: false,
-      oculusRadius: 0.28,
-      x: +(parent.x + Math.cos(angle) * dist).toFixed(2),
-      z: +(parent.z + Math.sin(angle) * dist).toFixed(2),
+      oculusRadius: 0.32,
+      x: +(hostMain.x + Math.cos(angle) * dist).toFixed(2),
+      y: hostMain.y ?? 0,
+      z: +(hostMain.z + Math.sin(angle) * dist).toFixed(2),
       windowCount: 1,
-      windowShape: 'round',
+      windowShape: 'arched',
+      windowWidth: 0.56,
+      windowHeight: 0.72,
     });
     state.domes.push(newDome);
     state.selectedDomeId = newDome.id;
@@ -418,25 +491,47 @@ function bindEvents() {
   });
 
   document.getElementById('btn-add-apse').addEventListener('click', () => {
-    const parent = getSelectedDome();
-    const angle = state.domes.length * 1.57 - Math.PI / 2;
-    const apseD = Math.max(2.0, +(parent.diameter * 0.56).toFixed(1));
-    const dist = parent.diameter / 2 + apseD * 0.28;
+    const selected = getSelectedDome();
+    const hostMain =
+      selected.role === 'apse'
+        ? state.domes.find((d) => d.id === selected.parentId) ||
+          state.domes.find((d) => d.role !== 'apse') ||
+          state.domes[0]
+        : selected;
+    const existingApses = state.domes.filter((d) => d.role === 'apse' && d.parentId === hostMain.id);
+    const orbitAngle = (existingApses.length * 90 + 45) % 360;
+    const apseD = Math.max(2.0, +(hostMain.diameter * 0.56).toFixed(1));
+    const orbitDist = +(hostMain.diameter / 2 + apseD * 0.28).toFixed(2);
+    const totalApses = state.domes.filter((d) => d.role === 'apse').length;
+
     const newApse = createDome({
       nameKey: 'newApse',
-      nameNum: state.domes.length,
+      nameNum: totalApses + 1,
+      role: 'apse',
+      parentId: hostMain.id,
+      orbitDist,
+      orbitAngle,
       diameter: apseD,
       curvatureOffset: 0.35,
       closedTop: true,
-      x: +(parent.x + Math.cos(angle) * dist).toFixed(2),
-      z: +(parent.z + Math.sin(angle) * dist).toFixed(2),
       windowCount: 1,
       windowShape: 'round',
+      windowDiameter: 0.54,
     });
     state.domes.push(newApse);
     state.selectedDomeId = newApse.id;
     syncControlsFromSelectedDome();
     renderAll();
+  });
+
+  // Host Main Dome selector for Buttress Apse
+  document.getElementById('ctrl-host-dome').addEventListener('change', (e) => {
+    const d = getSelectedDome();
+    if (d && d.role === 'apse') {
+      d.parentId = e.target.value;
+      syncControlsFromSelectedDome();
+      renderAll();
+    }
   });
 
   // Camera Presets
@@ -511,7 +606,10 @@ function bindEvents() {
   };
 
   bindSlider('ctrl-pos-x', (v) => (getSelectedDome().x = v));
+  bindSlider('ctrl-pos-y', (v) => (getSelectedDome().y = v));
   bindSlider('ctrl-pos-z', (v) => (getSelectedDome().z = v));
+  bindSlider('ctrl-orbit-dist', (v) => (getSelectedDome().orbitDist = v));
+  bindSlider('ctrl-orbit-angle', (v) => (getSelectedDome().orbitAngle = Math.round(v)));
   bindSlider('ctrl-diameter', (v) => (getSelectedDome().diameter = v));
   bindSlider('ctrl-curvature', (v) => (getSelectedDome().curvatureOffset = v));
   bindSlider('ctrl-height-ratio', (v) => (getSelectedDome().heightRatio = v));
@@ -524,6 +622,9 @@ function bindEvents() {
   bindSlider('ctrl-door-width', (v) => (getSelectedDome().doorWidth = v));
   bindSlider('ctrl-door-angle', (v) => (getSelectedDome().doorAngle = Math.round(v)));
   bindSlider('ctrl-windows', (v) => (getSelectedDome().windowCount = Math.round(v)));
+  bindSlider('ctrl-win-width', (v) => (getSelectedDome().windowWidth = v));
+  bindSlider('ctrl-win-height', (v) => (getSelectedDome().windowHeight = v));
+  bindSlider('ctrl-win-diameter', (v) => (getSelectedDome().windowDiameter = v));
   bindSlider('ctrl-stab-pct', (v) => (state.stabilizerPct = Math.round(v)));
 
   // Switches

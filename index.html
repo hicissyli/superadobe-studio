@@ -66,20 +66,52 @@
           </div>
           <div class="dome-list" id="dome-list"></div>
 
-          <div class="pos-grid" id="pos-controls">
+          <!-- Main Dome Free DIY XYZ Positioning -->
+          <div class="pos-xyz-grid" id="pos-main-controls">
             <div class="field-row">
               <div class="field-label">
                 <span data-i18n="lblPosX">位置 X</span>
                 <output id="val-pos-x">0.00 m</output>
               </div>
-              <input type="range" id="ctrl-pos-x" min="-6" max="6" step="0.05" value="0" />
+              <input type="range" id="ctrl-pos-x" min="-7" max="7" step="0.05" value="0" />
+            </div>
+            <div class="field-row">
+              <div class="field-label">
+                <span data-i18n="lblPosY">标高 Y</span>
+                <output id="val-pos-y">0.00 m</output>
+              </div>
+              <input type="range" id="ctrl-pos-y" min="-0.8" max="1.2" step="0.05" value="0" />
             </div>
             <div class="field-row">
               <div class="field-label">
                 <span data-i18n="lblPosZ">位置 Z</span>
                 <output id="val-pos-z">0.00 m</output>
               </div>
-              <input type="range" id="ctrl-pos-z" min="-6" max="6" step="0.05" value="0" />
+              <input type="range" id="ctrl-pos-z" min="-7" max="7" step="0.05" value="0" />
+            </div>
+          </div>
+
+          <!-- Buttress Apse Polar Positioning (Center Distance + 360° Orbit Angle around Host Main Dome) -->
+          <div class="pos-apse-box hidden" id="pos-apse-controls">
+            <div class="field-row" id="row-host-select">
+              <div class="field-label">
+                <span data-i18n="lblHostDome">依附主穹顶</span>
+              </div>
+              <select id="ctrl-host-dome" class="studio-select"></select>
+            </div>
+            <div class="field-row">
+              <div class="field-label">
+                <span data-i18n="lblOrbitDist">圆心距离</span>
+                <output id="val-orbit-dist">2.85 m</output>
+              </div>
+              <input type="range" id="ctrl-orbit-dist" min="1.2" max="5.5" step="0.05" value="2.85" />
+            </div>
+            <div class="field-row">
+              <div class="field-label">
+                <span data-i18n="lblOrbitAngle">环绕角度 (360°)</span>
+                <output id="val-orbit-angle">0°</output>
+              </div>
+              <input type="range" id="ctrl-orbit-angle" min="0" max="355" step="5" value="0" />
             </div>
           </div>
         </section>
@@ -208,9 +240,28 @@
               <output id="val-windows">2 个</output>
             </div>
             <input type="range" id="ctrl-windows" min="0" max="4" step="1" value="2" />
-            <div class="arch-grid" id="window-shape-group" style="margin-top: 7px;">
-              <button type="button" class="chip active" data-wshape="arched" data-i18n="winArched">尖拱窗</button>
-              <button type="button" class="chip" data-wshape="round" data-i18n="winRound">圆形窗</button>
+            <div id="window-subcontrols">
+              <div class="arch-grid" id="window-shape-group" style="margin-top: 7px;">
+                <button type="button" class="chip active" data-wshape="arched" data-i18n="winArched">尖拱窗</button>
+                <button type="button" class="chip" data-wshape="round" data-i18n="winRound">圆形窗</button>
+              </div>
+              <div class="field-row" id="row-win-arched-size" style="margin-top: 9px;">
+                <div class="field-label">
+                  <span data-i18n="lblWinSizeArched">窗宽 / 窗高</span>
+                  <output id="val-win-arched">0.56 × 0.72 m</output>
+                </div>
+                <div class="dual-sliders">
+                  <input type="range" id="ctrl-win-width" min="0.35" max="1.10" step="0.02" value="0.56" />
+                  <input type="range" id="ctrl-win-height" min="0.45" max="1.25" step="0.02" value="0.72" />
+                </div>
+              </div>
+              <div class="field-row hidden" id="row-win-round-size" style="margin-top: 9px;">
+                <div class="field-label">
+                  <span data-i18n="lblWinDiameter">圆窗直径 Ø</span>
+                  <output id="val-win-diameter">0.60 m</output>
+                </div>
+                <input type="range" id="ctrl-win-diameter" min="0.35" max="1.05" step="0.02" value="0.60" />
+              </div>
             </div>
           </div>
         </section>

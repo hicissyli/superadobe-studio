@@ -201,21 +201,53 @@ export function evalArchInnerRadius(dome, b, zAboveSpring) {
 }
 
 /**
+ * Resolve polar coordinates (orbitDist, orbitAngle around parentId host dome)
+ * into world Cartesian (x, y, z) for all buttressing apses (role === 'apse').
+ */
+export function syncAttachedApses(domes) {
+  if (!Array.isArray(domes) || domes.length === 0) return;
+  const firstMain = domes.find((d) => d.role !== 'apse') || domes[0];
+
+  for (const dome of domes) {
+    if (dome.role !== 'apse') continue;
+    let host = domes.find((d) => d.id === dome.parentId && d.id !== dome.id);
+    if (!host) {
+      host = firstMain && firstMain.id !== dome.id ? firstMain : null;
+      if (host) dome.parentId = host.id;
+    }
+    if (!host) continue;
+
+    const rad = ((dome.orbitAngle ?? 0) * Math.PI) / 180;
+    const dist = dome.orbitDist ?? (host.diameter / 2 + dome.diameter * 0.28);
+    dome.x = +(host.x + Math.cos(rad) * dist).toFixed(3);
+    dome.z = +(host.z + Math.sin(rad) * dist).toFixed(3);
+    dome.y = host.y ?? 0;
+
+    // Keep apse windows oriented radially outward away from the host dome unless apse has its own door
+    if (!dome.hasDoor) {
+      dome.doorAngle = Math.round(((dome.orbitAngle ?? 0) + 180) % 360);
+    }
+  }
+}
+
+/**
  * Evaluate a dome's inner and outer radii at any world elevation z (z=0 is ground level).
- * Supports both above-grade stem walls (springline > 0) and Khalili sunken springlines (springline < 0).
+ * Supports base elevation offset dome.y (for terraced/split-level main domes),
+ * above-grade stem walls (springlineZ > 0), and Khalili sunken springlines (springlineZ < 0).
  */
 export function getDomeRadiiAtZ(dome, bag, z) {
   const { b, h } = bag;
+  const yBase = dome.y ?? 0;
+  const zLocal = z - yBase;
   const foundationRows = dome.foundationRows ?? (dome.diameter <= 3.05 ? 2 : 3);
   const springlineZ = dome.springlineZ ?? dome.wallHeight ?? 0;
   const minFoundationZ = Math.min(-foundationRows * h, springlineZ - h);
 
-  if (z < minFoundationZ - 1e-4) return null;
+  if (zLocal < minFoundationZ - 1e-4) return null;
 
-  const isFoundation = z < 0;
+  const isFoundation = zLocal < 0;
 
-  // Below springline: straight stem/foundation wall
-  if (z <= springlineZ) {
+  if (zLocal <= springlineZ) {
     const rIn = dome.diameter / 2;
     return {
       rIn,
@@ -226,8 +258,7 @@ export function getDomeRadiiAtZ(dome, bag, z) {
     };
   }
 
-  // Above springline: curved dome arch
-  const zAbove = z - springlineZ;
+  const zAbove = zLocal - springlineZ;
   const rIn = evalArchInnerRadius(dome, b, zAbove);
   if (rIn === null) return null;
 
@@ -248,6 +279,7 @@ export function getDomeRadiiAtZ(dome, bag, z) {
  */
 export function generateDomeCourses(dome, bag) {
   const { b, h } = bag;
+  const yBase = dome.y ?? 0;
   const foundationRows = dome.foundationRows ?? (dome.diameter <= 3.05 ? 2 : 3);
   const springlineZ = dome.springlineZ ?? dome.wallHeight ?? 0;
   const archH = getDomeArchHeight(dome, b);
@@ -256,45 +288,50 @@ export function generateDomeCourses(dome, bag) {
 
   const courses = [];
 
-  // Foundation courses (below z = 0)
+  // Foundation courses (below dome's own base yBase)
   for (let i = -foundationRows; i < 0; i++) {
-    const zBottom = i * h;
-    const zMid = zBottom + h / 2;
-    const rIn = zMid <= springlineZ ? dome.diameter / 2 : evalArchInnerRadius(dome, b, zMid - springlineZ);
+    const zLocalBottom = i * h;
+    const zLocalMid = zLocalBottom + h / 2;
+    const rIn =
+      zLocalMid <= springlineZ
+        ? dome.diameter / 2
+        : evalArchInnerRadius(dome, b, zLocalMid - springlineZ);
     if (rIn === null || rIn < minRadius) continue;
-    const dzCompass = Math.max(0, zMid - springlineZ);
+    const dzCompass = Math.max(0, zLocalMid - springlineZ);
     courses.push({
       index: i,
-      zBottom,
-      zMid,
+      zBottom: yBase + zLocalBottom,
+      zMid: yBase + zLocalMid,
+      zLocalMid,
       rIn,
       rCenter: rIn + b / 2,
       rOut: rIn + b,
       centerCompassLen: Math.hypot(rIn, dzCompass),
       isFoundation: true,
-      isWall: zMid <= springlineZ,
+      isWall: zLocalMid <= springlineZ,
     });
   }
 
-  // Above-grade courses (indices 0, 1, 2, ...)
+  // Above-base courses (indices 0, 1, 2, ...)
   const maxCourses = Math.ceil(Math.max(0.5, maxTopZ) / h) + 2;
   for (let i = 0; i < maxCourses; i++) {
-    const zBottom = i * h;
-    const zMid = zBottom + h / 2;
+    const zLocalBottom = i * h;
+    const zLocalMid = zLocalBottom + h / 2;
     let rIn;
     let isWall = false;
-    if (zMid <= springlineZ) {
+    if (zLocalMid <= springlineZ) {
       rIn = dome.diameter / 2;
       isWall = true;
     } else {
-      rIn = evalArchInnerRadius(dome, b, zMid - springlineZ);
+      rIn = evalArchInnerRadius(dome, b, zLocalMid - springlineZ);
       if (rIn === null || rIn < minRadius) break;
     }
-    const dzCompass = Math.max(0, zMid - springlineZ);
+    const dzCompass = Math.max(0, zLocalMid - springlineZ);
     courses.push({
       index: i,
-      zBottom,
-      zMid,
+      zBottom: yBase + zLocalBottom,
+      zMid: yBase + zLocalMid,
+      zLocalMid,
       rIn,
       rCenter: rIn + b / 2,
       rOut: rIn + b,
@@ -320,7 +357,7 @@ function angleDiff(a, b) {
  */
 function isInsideOpening(dome, course, theta) {
   if (course.isFoundation) return false;
-  const z = course.zMid;
+  const z = course.zLocalMid ?? (course.zMid - (dome.y ?? 0));
 
   // Primary door opening (pointed arch head)
   if (dome.hasDoor) {
@@ -341,16 +378,16 @@ function isInsideOpening(dome, course, theta) {
     }
   }
 
-  // Windows: Arched or Khalili Round Coiled Window
+  // Windows: Adjustable Arched or Khalili Round Coiled Window
   const winCount = dome.windowCount ?? 0;
   if (winCount > 0) {
     const winShape = dome.windowShape ?? 'arched';
     const doorAngleRad = ((dome.doorAngle ?? 90) * Math.PI) / 180;
 
     if (winShape === 'round') {
-      // Khalili Model 10 Coiled Round Window (diameter ~0.58 m, center at z = 1.25 m)
-      const winCenterZ = 1.25;
-      const winR = 0.30;
+      const winD = dome.windowDiameter ?? 0.60;
+      const winR = winD / 2;
+      const winCenterZ = Math.max(winR + 0.45, 1.25);
       const dz = z - winCenterZ;
       if (Math.abs(dz) < winR) {
         const halfW = Math.sqrt(Math.max(0, winR * winR - dz * dz));
@@ -364,9 +401,9 @@ function isInsideOpening(dome, course, theta) {
         }
       }
     } else {
-      const winSill = 0.95;
-      const winH = 0.72;
-      const winW = 0.56;
+      const winSill = 0.92;
+      const winH = dome.windowHeight ?? 0.72;
+      const winW = dome.windowWidth ?? 0.56;
       if (z > winSill && z < winSill + winH) {
         const t = (z - winSill) / winH;
         let halfW = winW / 2;
@@ -407,7 +444,10 @@ function checkOpeningSpacing(dome, b) {
   }
 
   const winCount = dome.windowCount ?? 0;
-  const winHalfW = dome.windowShape === 'round' ? 0.30 : 0.28;
+  const winHalfW =
+    dome.windowShape === 'round'
+      ? (dome.windowDiameter ?? 0.60) / 2
+      : (dome.windowWidth ?? 0.56) / 2;
   for (let w = 0; w < winCount; w++) {
     const step = (Math.PI * 2) / (winCount + 1);
     const a = (((doorAngleRad + step * (w + 1)) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
@@ -435,20 +475,20 @@ function checkOpeningSpacing(dome, b) {
 
 /**
  * Compute exact 3D opening descriptors (doors & windows) for a dome,
- * including Khalili curved-wall radial bounds (rInTop, rOutBottom) and filtering out
- * any openings that fall inside a neighboring dome's interior void.
+ * using adjustable window sizes & dome base elevation dome.y.
  */
 export function getDomeOpenings(dome, bag, allDomes = [], selfIdx = -1) {
   const openings = [];
+  const yBase = dome.y ?? 0;
   const doorAngleRad = ((dome.doorAngle ?? 90) * Math.PI) / 180;
 
-  const isOccludedByNeighbor = (angle, zTest, rTest) => {
+  const isOccludedByNeighbor = (angle, zWorldTest, rTest) => {
     const px = dome.x + rTest * Math.cos(angle);
     const pz = dome.z + rTest * Math.sin(angle);
     for (let i = 0; i < allDomes.length; i++) {
       if (i === selfIdx) continue;
       const other = allDomes[i];
-      const radB = getDomeRadiiAtZ(other, bag, zTest);
+      const radB = getDomeRadiiAtZ(other, bag, zWorldTest);
       if (!radB) continue;
       if (Math.hypot(px - other.x, pz - other.z) < radB.rIn + bag.b * 0.35) {
         return true;
@@ -461,9 +501,9 @@ export function getDomeOpenings(dome, bag, allDomes = [], selfIdx = -1) {
   if (dome.hasDoor) {
     const doorW = dome.doorWidth ?? 0.95;
     const doorH = dome.doorHeight ?? 1.95;
-    const rBot = getDomeRadiiAtZ(dome, bag, 0.05);
-    const rTop = getDomeRadiiAtZ(dome, bag, Math.max(0.2, doorH - 0.05));
-    if (rBot && rTop && !isOccludedByNeighbor(doorAngleRad, doorH * 0.5, rBot.rCenter)) {
+    const rBot = getDomeRadiiAtZ(dome, bag, yBase + 0.05);
+    const rTop = getDomeRadiiAtZ(dome, bag, yBase + Math.max(0.2, doorH - 0.05));
+    if (rBot && rTop && !isOccludedByNeighbor(doorAngleRad, yBase + doorH * 0.5, rBot.rCenter)) {
       const formDepth = Math.max(bag.b + 0.14, rBot.rOut - rTop.rIn + 0.14);
       openings.push({
         kind: 'door',
@@ -483,7 +523,7 @@ export function getDomeOpenings(dome, bag, allDomes = [], selfIdx = -1) {
     }
   }
 
-  // 2. Window Openings (Arched or Khalili Coiled Round Window)
+  // 2. Adjustable Window Openings (Arched or Khalili Coiled Round Window)
   const winCount = dome.windowCount ?? 0;
   const winShape = dome.windowShape ?? 'arched';
   for (let w = 0; w < winCount; w++) {
@@ -491,21 +531,22 @@ export function getDomeOpenings(dome, bag, allDomes = [], selfIdx = -1) {
     const winAngle = doorAngleRad + step * (w + 1);
 
     if (winShape === 'round') {
-      const winCenterZ = 1.25;
-      const winR = 0.30;
+      const winD = dome.windowDiameter ?? 0.60;
+      const winR = winD / 2;
+      const winCenterZ = Math.max(winR + 0.45, 1.25);
       const zBot = winCenterZ - winR;
       const zTop = winCenterZ + winR;
-      const rBot = getDomeRadiiAtZ(dome, bag, zBot);
-      const rMid = getDomeRadiiAtZ(dome, bag, winCenterZ);
-      const rTop = getDomeRadiiAtZ(dome, bag, zTop);
-      if (rBot && rMid && rTop && !isOccludedByNeighbor(winAngle, winCenterZ, rMid.rCenter)) {
+      const rBot = getDomeRadiiAtZ(dome, bag, yBase + zBot);
+      const rMid = getDomeRadiiAtZ(dome, bag, yBase + winCenterZ);
+      const rTop = getDomeRadiiAtZ(dome, bag, yBase + zTop);
+      if (rBot && rMid && rTop && !isOccludedByNeighbor(winAngle, yBase + winCenterZ, rMid.rCenter)) {
         const formDepth = Math.max(bag.b + 0.14, rBot.rOut - rTop.rIn + 0.16);
         openings.push({
           kind: 'window',
           shape: 'round',
           angle: winAngle,
-          width: winR * 2,
-          height: winR * 2,
+          width: winD,
+          height: winD,
           radius: winR,
           zBottom: zBot,
           zTop,
@@ -518,14 +559,14 @@ export function getDomeOpenings(dome, bag, allDomes = [], selfIdx = -1) {
         });
       }
     } else {
-      const zBot = 0.95;
-      const winH = 0.72;
-      const winW = 0.56;
+      const zBot = 0.92;
+      const winH = dome.windowHeight ?? 0.72;
+      const winW = dome.windowWidth ?? 0.56;
       const zTop = zBot + winH;
-      const rBot = getDomeRadiiAtZ(dome, bag, zBot);
-      const rMid = getDomeRadiiAtZ(dome, bag, zBot + winH * 0.5);
-      const rTop = getDomeRadiiAtZ(dome, bag, zTop);
-      if (rBot && rMid && rTop && !isOccludedByNeighbor(winAngle, zBot + winH * 0.5, rMid.rCenter)) {
+      const rBot = getDomeRadiiAtZ(dome, bag, yBase + zBot);
+      const rMid = getDomeRadiiAtZ(dome, bag, yBase + zBot + winH * 0.5);
+      const rTop = getDomeRadiiAtZ(dome, bag, yBase + zTop);
+      if (rBot && rMid && rTop && !isOccludedByNeighbor(winAngle, yBase + zBot + winH * 0.5, rMid.rCenter)) {
         const formDepth = Math.max(bag.b + 0.14, rBot.rOut - rTop.rIn + 0.16);
         openings.push({
           kind: 'window',
@@ -554,6 +595,9 @@ export function getDomeOpenings(dome, bag, allDomes = [], selfIdx = -1) {
  * Khalili compass schedules, structural & opening checks, and full material mix ratios.
  */
 export function computeClusterGeometry(state) {
+  // Always resolve attached buttress apses from polar (distance + angle) -> world (x, y, z)
+  syncAttachedApses(state.domes);
+
   const bag = getBagDimensions(state.bagWidthCm);
   const { b, h, crossSectionArea } = bag;
   const SAMPLES = 180;
@@ -903,6 +947,7 @@ function extractKeptSegments(keep, SAMPLES, dTheta) {
  */
 function computeEntryGeometry(dome, bag, style) {
   const { b, h } = bag;
+  const yBase = dome.y ?? 0;
   const baseDepth = dome.porchDepth ?? 1.15;
   const doorW = dome.doorWidth ?? 0.95;
   const doorH = dome.doorHeight ?? 1.95;
@@ -914,16 +959,14 @@ function computeEntryGeometry(dome, bag, style) {
   let plasterArea = 0;
 
   if (style === 'buttress') {
-    // Khalili p. 68: Stepped Buttress Walls (step back with height, doubling as construction steps!)
     const maxButtressH = doorH * 0.85;
     const numCourses = Math.ceil(maxButtressH / h);
     const halfClear = doorW / 2 + b * 0.55;
 
     for (let i = 0; i < numCourses; i++) {
-      const zBottom = i * h;
+      const zBottom = yBase + i * h;
       const zMid = zBottom + h / 2;
       const progress = i / Math.max(1, numCourses - 1);
-      // Step back smoothly from baseDepth down to 0.35m at top
       const stepDepth = Math.max(0.35, baseDepth * (1 - progress * 0.68));
       courses.push({
         index: i,
@@ -937,15 +980,16 @@ function computeEntryGeometry(dome, bag, style) {
       plasterArea += stepDepth * h * 4;
     }
   } else {
-    // Arched Entry Vault closing with a solid central keystone ridge course
     const numCourses = Math.ceil((doorH + b * 0.6) / h);
     let closedRidge = false;
     for (let i = 0; i < numCourses + 2; i++) {
-      const zBottom = i * h;
-      const zMid = zBottom + h / 2;
+      const zLocalBottom = i * h;
+      const zLocalMid = zLocalBottom + h / 2;
+      const zBottom = yBase + zLocalBottom;
+      const zMid = yBase + zLocalMid;
       const springZ = doorH * 0.62;
 
-      if (zMid <= springZ) {
+      if (zLocalMid <= springZ) {
         const halfClear = doorW / 2 + b / 2;
         courses.push({
           index: i,
@@ -958,7 +1002,7 @@ function computeEntryGeometry(dome, bag, style) {
         sackLength += baseDepth * 2;
         plasterArea += baseDepth * h * 2;
       } else {
-        const t = Math.min(1, (zMid - springZ) / Math.max(0.2, doorH - springZ));
+        const t = Math.min(1, (zLocalMid - springZ) / Math.max(0.2, doorH - springZ));
         const halfClear = (doorW / 2) * Math.sqrt(Math.max(0, 1 - t * t)) + b * 0.35;
         if (t >= 0.96 || halfClear <= b * 0.55) {
           courses.push({

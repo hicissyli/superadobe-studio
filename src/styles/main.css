@@ -263,10 +263,11 @@ body {
   background: transparent;
   border: 1px solid var(--border-hairline);
   color: var(--ink-secondary);
-  font-size: 11px;
-  padding: 2px 8px;
+  font-size: 10.5px;
+  padding: 2px 7px;
   border-radius: var(--radius-sm);
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.15s ease;
 }
 
@@ -440,6 +441,75 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+
+.pos-xyz-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.pos-xyz-grid .field-label {
+  font-size: 11px;
+}
+
+.pos-xyz-grid .field-label output {
+  font-size: 10.5px;
+}
+
+.pos-apse-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
+}
+
+.studio-select {
+  width: 100%;
+  background: var(--bg-panel);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+
+.studio-select:focus {
+  border-color: var(--accent);
+}
+
+.dome-item.is-apse {
+  margin-left: 12px;
+  border-left: 2px solid var(--border-strong);
+}
+
+.dome-item.is-apse.active {
+  border-left-color: var(--accent);
+}
+
+.dome-item-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dome-role-badge {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
+  border: 1px solid var(--border-hairline);
+}
+
+.dome-role-badge.main {
+  background: var(--ink-primary);
+  color: #fcfbf8;
+  border-color: var(--ink-primary);
 }
 
 /* Form Controls */
