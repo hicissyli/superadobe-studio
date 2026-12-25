@@ -176,34 +176,35 @@ function createPlywoodArchRib(op, ribBorder, ribThick, liftY, mat) {
 function buildArchFormwork(parent, op, { plywoodMat, ribWoodMat, wedgeWoodMat }) {
   const wedgeH = 0.045; // Raised 4.5cm on removal wedges (Khalili p. 110)
   const ribThick = 0.022;
-  const ribBorder = op.kind === 'door' ? 0.075 : 0.06;
+  const ribBorder = op.kind === 'door' ? 0.072 : 0.056;
   const slatThick = 0.018;
 
+  // Slight inset (-1.4cm per side) prevents curved dome bag ends from grazing inside the flat wooden slats
+  const fitOp = { ...op, width: Math.max(0.28, op.width - 0.028) };
+
   // Deep form span: catches upper inward-sloping bags & projects outward for eyebrow (Khalili p. 65)
-  const rIn = op.rInTop - 0.045;
+  const rIn = fitOp.rInTop - 0.04;
   const rOut =
-    op.kind === 'window'
-      ? op.rOutBottom + 0.085
-      : Math.max(op.rOutTop + 0.24, op.rOutBottom - 0.14);
+    fitOp.kind === 'window'
+      ? fitOp.rOutBottom + 0.085
+      : Math.max(fitOp.rOutTop + 0.24, fitOp.rOutBottom - 0.14);
   const depth = Math.max(0.38, rOut - rIn);
   const rMid = (rIn + rOut) / 2;
 
   // 1. Plywood Arch Ribs (inner, outer, and center if deep)
   const ribPositions = depth > 0.62 ? [rIn, rMid - ribThick / 2, rOut - ribThick] : [rIn, rOut - ribThick];
   for (const rPos of ribPositions) {
-    const rib = createPlywoodArchRib(op, ribBorder, ribThick, wedgeH, plywoodMat);
+    const rib = createPlywoodArchRib(fitOp, ribBorder, ribThick, wedgeH, plywoodMat);
     rib.position.x = rPos;
     parent.add(rib);
   }
 
   // 2. Tight Longitudinal Timber Lath Sheathing wrapping the arch perimeter (Khalili p. 181)
-  const curvePts = sampleArchCurve({ ...op, zBottom: op.zBottom + wedgeH }, 18);
+  const curvePts = sampleArchCurve({ ...fitOp, zBottom: fitOp.zBottom + wedgeH }, 18);
 
   for (let i = 0; i < curvePts.length - 1; i++) {
     const p0 = curvePts[i];
     const p1 = curvePts[i + 1];
-    const midU = (p0.u + p1.u) / 2;
-    const midY = (p0.y + p1.y) / 2;
     const du = p1.u - p0.u;
     const dy = p1.y - p0.y;
     const len = Math.hypot(du, dy) || 1;
@@ -213,7 +214,7 @@ function buildArchFormwork(parent, op, { plywoodMat, ribWoodMat, wedgeWoodMat })
     // Subdivide long straight jamb segments into multiple narrow wooden planks (~6 cm each)
     const planks = Math.max(1, Math.round(len / 0.068));
     const subLen = len / planks;
-    const slatGeo = new THREE.BoxGeometry(depth, slatThick, subLen * 0.88);
+    const slatGeo = new THREE.BoxGeometry(depth, slatThick, subLen * 0.92);
     const rx = -Math.atan2(dy, du);
 
     for (let k = 0; k < planks; k++) {
@@ -235,49 +236,47 @@ function buildArchFormwork(parent, op, { plywoodMat, ribWoodMat, wedgeWoodMat })
   const railGeo = new THREE.BoxGeometry(depth, railH, railW);
   for (const sign of [-1, 1]) {
     const rail = new THREE.Mesh(railGeo, ribWoodMat);
-    rail.position.set(rMid, op.zBottom + wedgeH + railH / 2, sign * (op.width / 2 - railW / 2 - 0.005));
+    rail.position.set(rMid, fitOp.zBottom + wedgeH + railH / 2, sign * (fitOp.width / 2 - railW / 2 - 0.005));
     rail.castShadow = true;
     parent.add(rail);
   }
 
   // 4. Bottom Removal Wedges / Shims (2 pairs under each jamb runner — Khalili p. 110)
-  const wedgeGeo = new THREE.BoxGeometry(0.11, wedgeH, 0.065);
+  const wedgeGeo = new THREE.BoxGeometry(0.11, wedgeH, 0.062);
   const wedgeXs = [rIn + 0.09, rOut - 0.09];
   for (const sign of [-1, 1]) {
     for (const wx of wedgeXs) {
       const wedge = new THREE.Mesh(wedgeGeo, wedgeWoodMat);
-      wedge.position.set(wx, op.zBottom + wedgeH / 2, sign * (op.width / 2 - 0.038));
+      wedge.position.set(wx, fitOp.zBottom + wedgeH / 2, sign * (fitOp.width / 2 - 0.036));
       wedge.castShadow = true;
       parent.add(wedge);
     }
   }
 
-  // 5. Internal Cross-Bracing Struts & Removal Handle (Khalili p. 52, 65)
-  const springY = op.zBottom + op.height * (op.springFrac ?? 0.6);
-  const braceYs =
-    op.kind === 'door'
-      ? [op.zBottom + wedgeH + 0.08, op.zBottom + op.height * 0.34, springY - 0.03]
-      : [op.zBottom + wedgeH + 0.06, springY - 0.02];
+  // 5. Khalili Authentic Formwork Bracing (p. 52, p. 65):
+  // - Doorway: single high spreader bar at springline so builders can walk through freely during construction
+  // - Window: bottom tie + springline spreader (also serves as pull-out handle on outer face)
+  const springY = fitOp.zBottom + fitOp.height * (fitOp.springFrac ?? 0.6);
+  const braceW = Math.max(0.12, fitOp.width - ribBorder * 1.4);
+  const braceGeo = new THREE.BoxGeometry(0.038, 0.04, braceW);
 
-  const braceW = Math.max(0.12, op.width - ribBorder * 1.4);
-  const braceGeo = new THREE.BoxGeometry(0.04, 0.042, braceW);
-  for (const by of braceYs) {
+  if (fitOp.kind === 'door') {
     for (const bx of [rIn + 0.05, rOut - 0.05]) {
-      const brace = new THREE.Mesh(braceGeo, ribWoodMat);
-      brace.position.set(bx, by, 0);
-      brace.castShadow = true;
-      parent.add(brace);
+      const topSpreader = new THREE.Mesh(braceGeo, ribWoodMat);
+      topSpreader.position.set(bx, springY - 0.02, 0);
+      topSpreader.castShadow = true;
+      parent.add(topSpreader);
     }
-  }
-
-  // Diagonal anti-racking brace for full-height door form
-  if (op.kind === 'door') {
-    const diagLen = Math.hypot(braceW * 0.9, springY - (op.zBottom + 0.4));
-    const diagGeo = new THREE.BoxGeometry(0.032, 0.036, diagLen);
-    const diag = new THREE.Mesh(diagGeo, ribWoodMat);
-    diag.position.set(rMid, (springY + op.zBottom + 0.4) / 2, 0);
-    diag.rotation.x = Math.atan2(springY - (op.zBottom + 0.4), braceW * 0.9);
-    parent.add(diag);
+  } else {
+    const braceYs = [fitOp.zBottom + wedgeH + 0.05, springY - 0.02];
+    for (const by of braceYs) {
+      for (const bx of [rIn + 0.05, rOut - 0.05]) {
+        const brace = new THREE.Mesh(braceGeo, ribWoodMat);
+        brace.position.set(bx, by, 0);
+        brace.castShadow = true;
+        parent.add(brace);
+      }
+    }
   }
 }
 

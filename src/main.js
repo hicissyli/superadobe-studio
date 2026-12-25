@@ -28,7 +28,7 @@ const state = {
   display: {
     showCourses: true,
     showWoodFrames: true,
-    woodFrameMode: 'formwork',
+    woodFrameMode: 'frame',
     showWire: false,
     showPlaster: false,
     showCompass: false,

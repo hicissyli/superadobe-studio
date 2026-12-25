@@ -334,7 +334,7 @@ function isInsideOpening(dome, course, theta) {
         const t = (z - springZ) / (doorH - springZ);
         halfW = (doorW / 2) * Math.sqrt(Math.max(0, 1 - t * t));
       }
-      const angularHalfW = halfW / Math.max(0.3, course.rCenter);
+      const angularHalfW = (halfW + 0.025) / Math.max(0.3, course.rIn);
       if (Math.abs(angleDiff(theta, doorAngleRad)) < angularHalfW) {
         return true;
       }
@@ -354,7 +354,7 @@ function isInsideOpening(dome, course, theta) {
       const dz = z - winCenterZ;
       if (Math.abs(dz) < winR) {
         const halfW = Math.sqrt(Math.max(0, winR * winR - dz * dz));
-        const angularHalfW = halfW / Math.max(0.3, course.rCenter);
+        const angularHalfW = (halfW + 0.022) / Math.max(0.3, course.rIn);
         for (let w = 0; w < winCount; w++) {
           const step = (Math.PI * 2) / (winCount + 1);
           const winAngle = doorAngleRad + step * (w + 1);
@@ -374,7 +374,7 @@ function isInsideOpening(dome, course, theta) {
           const u = (t - 0.55) / 0.45;
           halfW = (winW / 2) * Math.sqrt(Math.max(0, 1 - u * u));
         }
-        const angularHalfW = halfW / Math.max(0.3, course.rCenter);
+        const angularHalfW = (halfW + 0.025) / Math.max(0.3, course.rIn);
         for (let w = 0; w < winCount; w++) {
           const step = (Math.PI * 2) / (winCount + 1);
           const winAngle = doorAngleRad + step * (w + 1);
